@@ -33,7 +33,6 @@ TOOLS: tuple[tuple[str, str], ...] = (
     ("mkday", "Create a shooting day folder structure on one or more volumes."),
     ("mrl", "Copy Master Rushes Log values to the clipboard."),
     ("xpandroll", "Batch-rename camera rolls from a configuration TSV dictionary."),
-    ("lifsaver", "Force-mount stalled 'Untitled' cards on macOS (LIFS bug workaround)."),
 )
 
 HELP_FLAGS = frozenset({"-h", "--help"})
