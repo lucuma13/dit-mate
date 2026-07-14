@@ -132,7 +132,7 @@ def load_rename_dict() -> list[str]:
     if not expansions:
         sys.exit(
             f"❌  TSV file contains no valid entries: {TSV_PATH}\n"
-            f"    Run 'xpandroll -E' to add entries to the dictionary."
+            f"    Run 'xpandroll -O' to add entries to the dictionary."
         )
 
     return expansions
