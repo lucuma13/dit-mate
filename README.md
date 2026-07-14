@@ -70,4 +70,11 @@ mrl "path/to/rushes/"						# auto-detects multiple rolls
 mrl											# scans the current directory
 ```
 
+Expand roll names from a dictionary:
+
+```bash
+xpandroll -E								# edit the dictionary (.TSV)
+xpandroll "path/to/master/day1" "path/to/backup/day1"
+```
+
 Run any tool with `--help` to see the full list of options.
