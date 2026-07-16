@@ -144,6 +144,119 @@ def test_rows_stream_before_output_is_exhausted(monkeypatch):
     assert [pp.name for pp, _ in gen] == ["B.R3D"]
 
 
+# ---------------------------------------------------------------------------
+# R3D REDline fallback
+# ---------------------------------------------------------------------------
+
+
+def test_redline_date_parses_yyyymmdd():
+    assert bm._redline_date("20250819") == "2025-08-19"
+
+
+def test_redline_date_rejects_zero_and_garbage():
+    assert bm._redline_date("00000000") == ""  # unset camera clock
+    assert bm._redline_date("2025-08-19") == ""  # not 8 bare digits
+    assert bm._redline_date("") == ""
+
+
+def test_redline_meta_parses_tab_separated_lines(monkeypatch, tmp_path):
+    f = tmp_path / "A005.R3D"
+    f.write_bytes(b"stub")
+    monkeypatch.setattr(bm.shutil, "which", lambda _: "/usr/local/bin/REDline")
+    monkeypatch.setattr(
+        bm,
+        "run_capture",
+        lambda cmd: "Warning: using defaults\nDate:\t20250819\nFrame Width:\t8192\nLuma Curve: Mid X:\t0.5\n",
+    )
+    meta = bm._redline_meta(f)
+    assert meta["Date"] == "20250819"
+    assert meta["Frame Width"] == "8192"
+    assert meta["Luma Curve: Mid X"] == "0.5"  # colon inside key preserved
+
+
+def test_redline_meta_absent_when_tool_missing(monkeypatch, tmp_path):
+    f = tmp_path / "A005.R3D"
+    f.write_bytes(b"stub")
+    monkeypatch.setattr(bm.shutil, "which", lambda _: None)
+    assert bm._redline_meta(f) == {}
+
+
+def test_redline_meta_never_spawns_for_nonexistent_file(monkeypatch):
+    called = False
+
+    def spy(cmd):
+        nonlocal called
+        called = True
+        return ""
+
+    monkeypatch.setattr(bm, "run_capture", spy)
+    assert bm._redline_meta(Path("/x/nope.R3D")) == {}
+    assert not called
+
+
+def test_fill_r3d_skips_redline_when_row_complete(monkeypatch):
+    # The normal case: exiftool filled everything, so REDline is never touched.
+    called = False
+
+    def spy(path):
+        nonlocal called
+        called = True
+        return {}
+
+    monkeypatch.setattr(bm, "_redline_meta", spy)
+    row = ("24", "4096 x 2160", "2024-06-15", "", "A.R3D")
+    assert bm._fill_r3d_from_redline(row, Path("/x/A.R3D")) == row
+    assert not called
+
+
+def test_fill_r3d_backfills_only_missing_fields(monkeypatch):
+    # exiftool gave fps + res but no date; REDline's differing FPS (the sensor
+    # capture rate) must NOT override the timebase exiftool already reported.
+    monkeypatch.setattr(
+        bm,
+        "_redline_meta",
+        lambda path: {"Date": "20250819", "FPS": "47.95", "Frame Width": "8192", "Frame Height": "4320"},
+    )
+    row = ("23.976", "8192 x 4320", "", "", "A005.R3D")
+    out = bm._fill_r3d_from_redline(row, Path("/x/A005.R3D"))
+    assert out == ("23.976", "8192 x 4320", "2025-08-19", "", "A005.R3D")
+
+
+def test_fill_r3d_backfills_serial_from_camera_pin(monkeypatch):
+    # REDline's "Camera PIN" is the camera-body serial; "Media Serial Number"
+    # (the card serial number) must be ignored.
+    monkeypatch.setattr(
+        bm,
+        "_redline_meta",
+        lambda path: {
+            "Date": "20250819",
+            "Camera PIN": "VRPB2000008",
+            "Media Serial Number": "J06AGCXABGC0494",
+        },
+    )
+    row = ("23.976", "8192 x 4320", "", "", "A005.R3D")
+    out = bm._fill_r3d_from_redline(row, Path("/x/A005.R3D"))
+    assert out == ("23.976", "8192 x 4320", "2025-08-19", "VRPB2000008", "A005.R3D")
+
+
+def test_fill_r3d_fills_all_when_exiftool_empty(monkeypatch):
+    monkeypatch.setattr(
+        bm,
+        "_redline_meta",
+        lambda path: {"Date": "20250820", "FPS": "23.976", "Frame Width": "8192", "Frame Height": "4320"},
+    )
+    out = bm._fill_r3d_from_redline(("", "", "", "", "A.R3D"), Path("/x/A.R3D"))
+    assert out == ("23.976", "8192 x 4320", "2025-08-20", "", "A.R3D")
+
+
+def test_stream_r3d_applies_redline_fallback(monkeypatch):
+    # End-to-end: exiftool yields fps/res but no date; the fallback fills it.
+    _patch_stream(monkeypatch, ["FrameRate: 23.976\n", "ImageWidth: 8192\n", "ImageHeight: 4320\n"])
+    monkeypatch.setattr(bm, "_redline_meta", lambda path: {"Date": "20250819"})
+    (row,) = bm.stream_r3d([Path("/x/A005.R3D")])
+    assert row[1] == ("23.976", "8192 x 4320", "2025-08-19", "", "A005.R3D")
+
+
 def test_wav_rows_probe_tag_aliases_in_order(monkeypatch):
     _patch_stream(
         monkeypatch,

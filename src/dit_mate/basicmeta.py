@@ -587,6 +587,73 @@ def _r3d_row(rec: dict[str, str], p: Path) -> _MetaRow:
     return (fps, res, date, sn, name)
 
 
+def _redline_meta(path: Path) -> dict[str, str]:
+    """
+    Read one R3D's metadata via RED's ``REDline`` SDK, as a ``{key: value}``
+    dict.
+
+    Occasionally, exiftool may not read the full metadata of newer RED cameras.
+    It that's the case, ``REDline`` reads RED's own format natively and fills
+    those gaps. It is an optional dependency only available on macOS and
+    Windows: when the binary is absent — or the path isn't a real file (unit
+    tests use synthetic paths) — this returns ``{}`` and the caller keeps
+    exiftool's result unchanged.
+
+    ``--printMeta`` emits one ``Key:\\tValue`` line per field; we split on the
+    tab so keys that themselves contain a colon (e.g. ``Luma Curve: Mid X``)
+    parse correctly, and drop the trailing colon from the key.
+    """
+    if not path.is_file() or shutil.which("REDline") is None:
+        return {}
+    out = run_capture(["REDline", "--i", str(path), "--printMeta", "1"])
+    meta: dict[str, str] = {}
+    for line in out.splitlines():
+        key, sep, val = line.partition("\t")
+        if sep:
+            meta[key.strip().rstrip(":")] = val.strip()
+    return meta
+
+
+def _redline_date(raw: str) -> str:
+    """
+    Convert REDline's ``YYYYMMDD`` recording date to ISO, or ``""``.
+
+    Routed through ``_norm_date_iso`` so the all-zero placeholder (an unset
+    camera clock) is rejected the same way it is for every other handler.
+    """
+    YYYYMMDD_LEN = 8
+    raw = raw.strip()
+    if len(raw) == YYYYMMDD_LEN and raw.isdigit():
+        return _norm_date_iso(f"{raw[:4]}-{raw[4:6]}-{raw[6:]}")
+    return ""
+
+
+def _fill_r3d_from_redline(row: _MetaRow, path: Path) -> _MetaRow:
+    """
+    Backfill an R3D row's Unknown fields from REDline.
+
+    Only fields exiftool left empty are touched — a field exiftool did read
+    always wins, so the common path is untouched.
+    """
+    fps, res, date, sn, name = row
+    if fps and res and date:
+        return row  # exiftool read the directory — serial came with it; skip REDline
+    meta = _redline_meta(path)
+    if not meta:
+        return row
+    if not fps:
+        fps = _norm_fps(meta.get("FPS", "")) or fps
+    if not res:
+        w, h = meta.get("Frame Width", ""), meta.get("Frame Height", "")
+        if w and h:
+            res = f"{w} x {h}"
+    if not date:
+        date = _redline_date(meta.get("Date", "")) or date
+    if not sn:
+        sn = meta.get("Camera PIN", "")
+    return (fps, res, date, sn, name)
+
+
 def stream_r3d(paths: list[Path]) -> Generator[tuple[Path, _MetaRow], None, None]:
     """
     Process all R3D files in a single exiftool call, streaming rows.
@@ -604,6 +671,12 @@ def stream_r3d(paths: list[Path]) -> Generator[tuple[Path, _MetaRow], None, None
     - ``ImageWidth`` / ``ImageHeight`` -> resolution
     - ``Filename``                   -> display name
 
+    When exiftool can't read a clip's metadata directory (newer RED cameras it
+    doesn't yet recognise), any resulting Unknown fps/date/resolution is
+    backfilled from ``REDline`` SDK if it's installed — see
+    ``_fill_r3d_from_redline``. REDline is only consulted for files with a gap,
+    so supported cameras pay nothing.
+
     Args:
         paths: R3D files to analyze. May be empty.
 
@@ -611,7 +684,8 @@ def stream_r3d(paths: list[Path]) -> Generator[tuple[Path, _MetaRow], None, None
         ``(path, row)`` pairs in input order — a ``_MetaRow`` 5-tuple ``(fps,
         res, date, sn, name)`` for rendering and consistency checking.
     """
-    return _stream_exiftool_rows(paths, _R3D_ARGS, _r3d_row)
+    for path, row in _stream_exiftool_rows(paths, _R3D_ARGS, _r3d_row):
+        yield path, _fill_r3d_from_redline(row, path)
 
 
 def _first_fps(rec: dict[str, str], keys: tuple[str, ...]) -> str:
