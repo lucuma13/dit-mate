@@ -359,7 +359,7 @@ def test_wav_rows_probe_tag_aliases_in_order(monkeypatch):
             "BwfxmlSpeedTimecodeRate: 23.976\n",  # more specific: must win
             "DateCreated: 2024:06:15\n",
             "======== /x/b.wav\n",
-            "Speed: 25\n",
+            "VideoFrameRate: 25\n",
             "DateTimeOriginal: 0000:00:00 00:00:00\n",  # placeholder: skipped
             "DateCreated: 2024-06-16\n",
         ],
