@@ -203,3 +203,33 @@ def test_stream_child_is_terminated_when_consumer_stops(monkeypatch):
     next(gen)
     gen.close()
     assert procs[0].poll() is not None  # reaped, not still running
+
+
+# ---------------------------------------------------------------------------
+# collect_files_by_subdir — RDC handling
+# ---------------------------------------------------------------------------
+
+
+def test_wav_inside_rdc_is_skipped(tmp_path):
+    """A RED .RDC clip's audio reference WAV is not listed as a standalone take."""
+    rdc = tmp_path / "A016_C024.RDC"
+    rdc.mkdir()
+    (rdc / "A016_C024_001.R3D").write_bytes(b"")
+    (rdc / "A016_C024.wav").write_bytes(b"")  # clip audio reference — skip
+
+    groups = bm.collect_files_by_subdir(tmp_path, force=False)
+    r3d = [p.name for _sub, _mi, r3d, _wav in groups for p in r3d]
+    wav = [p.name for _sub, _mi, _r3d, wav in groups for p in wav]
+
+    assert r3d == ["A016_C024_001.R3D"]
+    assert wav == []
+
+
+def test_wav_outside_rdc_is_kept(tmp_path):
+    """A WAV that is not inside an RDC is still collected."""
+    (tmp_path / "sound_001.wav").write_bytes(b"")
+
+    groups = bm.collect_files_by_subdir(tmp_path, force=False)
+    wav = [p.name for _sub, _mi, _r3d, wav in groups for p in wav]
+
+    assert wav == ["sound_001.wav"]

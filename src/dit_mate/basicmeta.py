@@ -66,6 +66,12 @@ OTHER_VIDEO_EXTS = {"mkv", "avi", "m4v", "mts", "flv", "webm"}
 #: Union of both video buckets — handled by ``mediainfo`` either way.
 MEDIAINFO_EXTS = CAMERA_VIDEO_EXTS | OTHER_VIDEO_EXTS
 
+#: RED clip directory suffix. A ``.RDC`` sometimes bundles a clip's R3D chunks
+#: with sidecars, including a ``.wav`` audio reference that belongs to the clip
+#: (not a standalone location-sound take). WAVs inside an RDC are skipped so
+#: they aren't listed (and consistency-checked) as separate camera originals.
+RDC_DIR_EXT = ".rdc"
+
 
 # ---------------------------------------------------------------------------
 # Terminal color setup
@@ -776,6 +782,9 @@ def collect_files_by_subdir(
         force: when True, MKV/AVI/M4V/MTS/FLV/WebM files are added to
             the mediainfo bucket. When False they are silently skipped.
 
+    WAV files found inside a RED ``.RDC`` clip directory are skipped — they
+    are the clip's audio reference, not standalone location-sound takes.
+
     Returns:
         A list of 4-tuples ``(subdir, mi_files, r3d_files, wav_files)``
         — one per subdirectory that contained at least one recognised file.
@@ -790,6 +799,9 @@ def collect_files_by_subdir(
 
     result: list[tuple[Path, list[Path], list[Path], list[Path]]] = []
     for subdir in subdirs:
+        # A ``.wav`` inside a RED ``.RDC`` clip is the clip's audio reference,
+        # not a standalone take — skip it so it isn't listed on its own.
+        in_rdc = any(p.suffix.lower() == RDC_DIR_EXT for p in (subdir, *subdir.parents))
         mi: list[Path] = []
         r3d: list[Path] = []
         wav: list[Path] = []
@@ -801,7 +813,7 @@ def collect_files_by_subdir(
                 mi.append(f)
             elif ext == "r3d":
                 r3d.append(f)
-            elif ext == "wav":
+            elif ext == "wav" and not in_rdc:
                 wav.append(f)
         if mi or r3d or wav:
             result.append((subdir, mi, r3d, wav))
