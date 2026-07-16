@@ -720,11 +720,11 @@ def _first_date(rec: dict[str, str], keys: tuple[str, ...]) -> str:
 _WAV_ARGS = [
     "-s",
     "-s",
+    "-m",  # ignore minor warnings (consistent with the R3D / serial calls)
     # Frame-rate aliases, in order of preference. The first non-empty
     # value wins. iXML's BWF tags are the most authoritative for
     # location-sound recordings.
     "-BwfxmlSpeedTimecodeRate",
-    "-Speed",
     "-VideoFrameRate",
     # Date aliases. We probe all of them and take the first that
     # contains real (non-zero) digits, since some recorders write
@@ -739,7 +739,7 @@ _WAV_ARGS = [
 #: Probe order matters: try the most-specific tags first so a recorder
 #: that writes both BWF timecode rate and a generic VideoFrameRate ends
 #: up with the BWF value (which is the intended audio reference).
-_WAV_FPS_KEYS = ("BwfxmlSpeedTimecodeRate", "VideoFrameRate", "Speed")
+_WAV_FPS_KEYS = ("BwfxmlSpeedTimecodeRate", "VideoFrameRate")
 _WAV_DATE_KEYS = (
     "DateTimeOriginal",
     "DateCreated",
