@@ -2,6 +2,7 @@
 Tests for basicmeta.
 """
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -255,6 +256,98 @@ def test_stream_r3d_applies_redline_fallback(monkeypatch):
     monkeypatch.setattr(bm, "_redline_meta", lambda path: {"Date": "20250819"})
     (row,) = bm.stream_r3d([Path("/x/A005.R3D")])
     assert row[1] == ("23.976", "8192 x 4320", "2025-08-19", "", "A005.R3D")
+
+
+# ---------------------------------------------------------------------------
+# ARRI serial-number fallback (art-cmd)
+# ---------------------------------------------------------------------------
+
+
+def test_find_camera_serial_walks_nested_tree():
+    # art-cmd buries the serial under descriptiveMetadataSets[].metadataSetPayload.
+    tree = {
+        "descriptiveMetadataSets": [
+            {"metadataSetPayload": {"cameraModel": "ARRI ALEXA 35", "cameraSerialNumber": "70253"}}
+        ]
+    }
+    assert bm._find_camera_serial(tree) == "70253"
+
+
+def test_find_camera_serial_absent_returns_empty():
+    assert bm._find_camera_serial({"foo": [1, 2, {"bar": "baz"}]}) == ""
+
+
+def _mediainfo_json(entries):
+    """Build a mediainfo-style JSON string from (ref, company, video_format) rows."""
+    media = []
+    for ref, company, vfmt in entries:
+        tracks = [{"@type": "General", "Encoded_Application_CompanyName": company}]
+        if vfmt is not None:
+            tracks.append({"@type": "Video", "Format": vfmt})
+        media.append({"media": {"@ref": ref, "track": tracks}})
+    return json.dumps(media)
+
+
+def test_arri_mxf_paths_matches_company_or_arri_codec(monkeypatch):
+    paths = [Path("/x/raw.mxf"), Path("/x/hde.mxf"), Path("/x/pr.mxf"), Path("/x/sony.mxf")]
+    monkeypatch.setattr(
+        bm,
+        "run_capture",
+        lambda cmd: _mediainfo_json(
+            [
+                ("/x/raw.mxf", "ARRI", "ARRIRAW"),  # company ARRI
+                ("/x/hde.mxf", "X2X", "ARRIRAW HDE"),  # Codex re-wrap: codec flags it
+                ("/x/pr.mxf", "ARRI", "ProRes"),  # company ARRI, generic codec
+                ("/x/sony.mxf", "Sony", "AVC"),  # neither: excluded
+            ]
+        ),
+    )
+    assert bm._arri_mxf_paths(paths) == [Path("/x/raw.mxf"), Path("/x/hde.mxf"), Path("/x/pr.mxf")]
+
+
+def test_arri_mxf_paths_empty_when_mediainfo_silent(monkeypatch):
+    monkeypatch.setattr(bm, "run_capture", lambda cmd: "")
+    assert bm._arri_mxf_paths([Path("/x/a.mxf")]) == []
+
+
+def test_art_cmd_serial_empty_when_tool_missing(monkeypatch, tmp_path):
+    f = tmp_path / "a.mxf"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(bm.shutil, "which", lambda name: None)
+    assert bm._art_cmd_serial(f) == ""
+
+
+def test_art_cmd_serial_never_spawns_for_nonexistent_file(monkeypatch):
+    monkeypatch.setattr(bm.shutil, "which", lambda name: "/usr/bin/art-cmd")
+
+    def boom(cmd):
+        raise AssertionError("art-cmd must not run for a non-file path")
+
+    monkeypatch.setattr(bm, "run_capture", boom)
+    assert bm._art_cmd_serial(Path("/x/nope.mxf")) == ""
+
+
+def test_backfill_arri_serials_fills_only_blank_arri_mxf(monkeypatch):
+    result = {Path("/x/arri.mxf"): "", Path("/x/canon.mxf"): "", Path("/x/gopro.mp4"): "C350"}
+    monkeypatch.setattr(bm.shutil, "which", lambda name: "/usr/bin/art-cmd")
+    monkeypatch.setattr(bm, "_arri_mxf_paths", lambda ps: [Path("/x/arri.mxf")])
+    monkeypatch.setattr(bm, "_art_cmd_serial", lambda p: "70253")
+    bm._backfill_arri_serials(result, list(result))
+    assert result[Path("/x/arri.mxf")] == "70253"
+    assert result[Path("/x/canon.mxf")] == ""  # not ARRI: untouched
+    assert result[Path("/x/gopro.mp4")] == "C350"  # not MXF / already had a serial
+
+
+def test_backfill_arri_serials_skips_when_tool_missing(monkeypatch):
+    monkeypatch.setattr(bm.shutil, "which", lambda name: None)
+
+    def boom(ps):
+        raise AssertionError("must not probe mediainfo when art-cmd is absent")
+
+    monkeypatch.setattr(bm, "_arri_mxf_paths", boom)
+    result = {Path("/x/a.mxf"): ""}
+    bm._backfill_arri_serials(result, list(result))
+    assert result == {Path("/x/a.mxf"): ""}
 
 
 def test_wav_rows_probe_tag_aliases_in_order(monkeypatch):

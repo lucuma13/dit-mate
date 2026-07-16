@@ -27,6 +27,7 @@ import re
 import shutil
 import signal
 import sys
+import tempfile
 from collections.abc import Callable, Generator, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -833,7 +834,133 @@ def batch_sn(paths: list[Path]) -> dict[Path, str]:
 
     for p in paths:
         result.setdefault(p, "")
+
+    # ARRI MXFs carry no serial tag exiftool can read — backfill those via
+    # art-cmd (ARRI's SDK tool). Only touches ARRI MXFs left blank above.
+    _backfill_arri_serials(result, paths)
     return result
+
+
+# ---------------------------------------------------------------------------
+# ARRI serial-number fallback (art-cmd)
+# ---------------------------------------------------------------------------
+
+#: Video codec names (mediainfo's Video ``Format``) that are ARRI-proprietary.
+#: Used to flag ARRI MXFs whose General ``CompanyName`` isn't "ARRI" — notably
+#: HDE clips, which Codex re-wraps so their company field reads "X2X".
+_ARRI_VIDEO_FORMATS = ("ARRIRAW", "ARRICORE")
+
+
+def _arri_mxf_paths(paths: list[Path]) -> list[Path]:
+    """
+    Return the subset of *paths* mediainfo identifies as ARRI MXF clips.
+
+    ARRI's camera serial isn't exposed under any exiftool/mediainfo tag (it
+    lives in an embedded JSON metadata block), so it's read separately via
+    ``art-cmd`` for ARRI clips. A file is ARRI when mediainfo's General
+    ``CompanyName`` is "ARRI" (covers ARRIRAW/ProRes/ARRICORE) or its video
+    codec is an ARRI format (``_ARRI_VIDEO_FORMATS``) — the latter catching HDE
+    clips whose Codex re-wrap reports company "X2X".
+
+    One batched mediainfo call covers every candidate; unparsable output just
+    yields an empty list (no ARRI probe).
+    """
+    if not paths:
+        return []
+    raw = run_capture(["mediainfo", "--Output=JSON", *map(str, paths)])
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        # Covers both empty output and malformed JSON — json.loads("") raises.
+        return []
+    entries = parsed if isinstance(parsed, list) else [parsed]
+
+    by_path: dict[str, dict] = {}
+    for e in entries:
+        ref = e.get("media", {}).get("@ref", "")
+        if ref:
+            by_path[os.path.normpath(ref)] = e
+
+    arri: list[Path] = []
+    for p in paths:
+        e = by_path.get(os.path.normpath(str(p)))
+        if not e:
+            continue
+        tracks = e.get("media", {}).get("track", [])
+        gen = next((t for t in tracks if t.get("@type") == "General"), {})
+        vid = next((t for t in tracks if t.get("@type") == "Video"), {})
+        company = gen.get("Encoded_Application_CompanyName", "")
+        vfmt = vid.get("Format", "")
+        if company == "ARRI" or any(f in vfmt for f in _ARRI_VIDEO_FORMATS):
+            arri.append(p)
+    return arri
+
+
+def _find_camera_serial(obj: object) -> str:
+    """
+    Recursively pull ``cameraSerialNumber`` out of an art-cmd metadata tree.
+
+    art-cmd nests it under ``descriptiveMetadataSets[].metadataSetPayload``;
+    walking the whole tree keeps us robust to layout changes across SUP/tool
+    versions. Returns the first non-empty string value found, else ``""``.
+    """
+    if isinstance(obj, dict):
+        v = obj.get("cameraSerialNumber")
+        if isinstance(v, str) and v:
+            return v
+        for val in obj.values():
+            found = _find_camera_serial(val)
+            if found:
+                return found
+    elif isinstance(obj, list):
+        for val in obj:
+            found = _find_camera_serial(val)
+            if found:
+                return found
+    return ""
+
+
+def _art_cmd_serial(path: Path) -> str:
+    """
+    Read one ARRI MXF's camera serial via ARRI's ``art-cmd`` tool, or ``""``.
+
+    ``art-cmd export`` writes a metadata JSON (it has no stdout mode), so we
+    point it at a throwaway temp file and parse ``cameraSerialNumber`` out.
+    Optional dependency: when ``art-cmd`` is absent — or the path isn't a real
+    file (unit tests use synthetic paths) — this returns ``""`` and the caller
+    leaves the serial Unknown. art-cmd self-rejects non-ARRI containers, so a
+    stray call can never produce a wrong serial.
+    """
+    if not path.is_file() or shutil.which("art-cmd") is None:
+        return ""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "meta.json"
+        run_capture(["art-cmd", "export", "--input", str(path), "--output", str(out)])
+        if not out.is_file():
+            return ""
+        try:
+            data = json.loads(out.read_text())
+        except (json.JSONDecodeError, OSError):
+            return ""
+    return _find_camera_serial(data)
+
+
+def _backfill_arri_serials(result: dict[Path, str], paths: list[Path]) -> None:
+    """
+    Fill in ARRI MXF serials exiftool couldn't read, via ``art-cmd``.
+
+    Mutates *result* in place. Only MXFs exiftool left blank are considered,
+    and only those mediainfo confirms are ARRI are probed — so the slow
+    art-cmd call is confined to clips that both need it and can benefit. Skips
+    entirely (no mediainfo probe) when art-cmd isn't installed.
+    """
+    candidates = [p for p in paths if p.suffix.lower() == ".mxf" and not result.get(p)]
+    if not candidates or shutil.which("art-cmd") is None:
+        return
+    for p in _arri_mxf_paths(candidates):
+        sn = _art_cmd_serial(p)
+        if sn:
+            result[p] = sn
 
 
 # ---------------------------------------------------------------------------
@@ -1053,11 +1180,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--date", action=FieldOrderAction, field="date", help="print encoded date")
     p.add_argument(
         "--sn",
-        "--serialnumber",
+        "--serial-number",
         dest="sn",
         action=FieldOrderAction,
         field="sn",
-        help="print camera serial number (extra exiftool call for non-R3D files)",
+        help="print camera serial number",
     )
     p.add_argument("--version", action="version", version=__version__)
     return p
