@@ -806,13 +806,19 @@ def batch_sn(paths: list[Path]) -> dict[Path, str]:
     if not paths:
         return {}
 
+    # -ee (ExtractEmbedded) is required for cameras that store their serial in
+    # a timed-metadata stream rather than a top-level atom: GoPro (GPMF
+    # CameraSerialNumber / fdsc SerialNumber) and DJI drones both need it.
     out = run_capture(
         [
             "exiftool",
             "-json",
             "-m",
+            "-ee",
             "-CameraSerialNumber",
             "-SerialNumber",
+            "-InternalSerialNumber",
+            "-BodySerialNumber",
             "-BwfxmlUserTserial",
             *map(str, paths),
         ]
@@ -829,7 +835,14 @@ def batch_sn(paths: list[Path]) -> dict[Path, str]:
         by_path: dict[str, dict] = {os.path.normpath(e["SourceFile"]): e for e in entries if "SourceFile" in e}
         for p in paths:
             rec = by_path.get(os.path.normpath(str(p)), {})
-            sn = rec.get("CameraSerialNumber") or rec.get("SerialNumber") or rec.get("BwfxmlUserTserial") or ""
+            sn = (
+                rec.get("CameraSerialNumber")
+                or rec.get("SerialNumber")
+                or rec.get("InternalSerialNumber")
+                or rec.get("BodySerialNumber")
+                or rec.get("BwfxmlUserTserial")
+                or ""
+            )
             result[p] = sn
 
     for p in paths:
