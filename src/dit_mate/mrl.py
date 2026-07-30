@@ -10,32 +10,31 @@ Handles the directory layouts that common camera copy tools produce:
 - Sony XAVC / FX9:   ``<ROLL>/XDROOT/Clip/<CLIPNAME>.MXF``
 - DJI ProRes:        ``<ROLL>/<CLIPDIR>/<CLIPNAME>.MOV``
 - RED R3D:           ``<ROLL>/<RDM>/<CLIPNAME>.RDC/<CLIPNAME>_NNN.R3D``
-- RED ProRes/H.265:  ``<ROLL>/<RDM>/<CLIPNAME>.RDC/<CLIPNAME>.mov`` (Komodo/DSMC3)
+- RED ProRes/H.265:  ``<ROLL>/<RDM>/<CLIPNAME>.RDC/<CLIPNAME>.mov``
+  (Komodo/DSMC3)
 - GoPro:             ``<ROLL>/<CLIPNAME>.MP4`` + ``.LRV`` proxy + ``.WAV``
 - Insta360:          ``<ROLL>/DCIM/Camera01/<CLIPNAME>.insv``
 - Polywavs:          ``<ROLL>/<CLIPNAME>.wav``
-- iXML families:     ``<ROLL>/<TAKE>/<TAKE>_<CHANNEL>.wav`` — the files
-  of one recording collapse into a single clip.
+- iXML families:     ``<ROLL>/<TAKE>/<TAKE>_<CHANNEL>.wav`` — the files of one
+  recording collapse into a single clip.
 
 Multi-roll detection
 --------------------
-If you point ``mrl`` at a directory that contains multiple rolls, each roll
-is emitted on its own line with the roll name dimmed in parentheses at the
-end.
+If you point ``mrl`` at a directory that contains multiple rolls, each roll is
+emitted on its own line with the roll name dimmed in parentheses at the end.
 
-With a single path (or no path, defaulting to cwd), ``mrl`` scans for
-known parent directories (CAMERA, AUDIO, VENICE, 4D, etc.) one or two
-levels deep. If found, it treats their subdirectories as rolls. If not
-found, the given directory itself is the roll. Known siblings (MEZZ,
-MEZZANINE, and any directory containing PROXY or PROXIES) are always
-excluded from roll discovery.
+With a single path (or no path, defaulting to cwd), ``mrl`` scans for known
+parent directories (CAMERA, AUDIO, VENICE, 4D, etc.) one or two levels deep. If
+found, it treats their subdirectories as rolls. If not found, the given
+directory itself is the roll. Known siblings (MEZZ, MEZZANINE, and any directory
+containing PROXY or PROXIES) are always excluded from roll discovery.
 
 With multiple paths, each path is treated as a named roll directly — no
 substructure detection. Pass them in the order you want them reported.
 
-Combined short flags work POSIX-style: ``-flsdc`` is equivalent to
-``-f -l -s -d -c``. Column order in the output follows the order flags
-are given on the command line.
+Combined short flags work POSIX-style: ``-flsdc`` is equivalent to ``-f -l -s -d
+-c``. Column order in the output follows the order flags are given on the
+command line.
 """
 
 from __future__ import annotations
@@ -89,7 +88,8 @@ _REQUIRED_KEYS = {
 
 
 def _validate_roll_detection(cfg: dict) -> None:
-    """Validate required keys and field types in the [roll_detection] table.
+    """
+    Validate required keys and field types in the [roll_detection] table.
 
     Exits with a config-pointed message on the first problem found.
     """
@@ -115,10 +115,12 @@ def _validate_roll_detection(cfg: dict) -> None:
 
 
 def _compile_roll_patterns(cfg: dict) -> tuple[list[re.Pattern], re.Pattern, re.Pattern]:
-    """Compile the regex fields, exiting with a config-pointed error on bad patterns.
+    """
+    Compile the regex fields, exiting with a config-pointed error on bad
+    patterns.
 
-    Catching bad patterns here means the error points at the config file
-    rather than crashing later inside the roll-detection logic.
+    Catching bad patterns here means the error points at the config file rather
+    than crashing later inside the roll-detection logic.
     """
     try:
         flex = [re.compile(pat, re.IGNORECASE) for pat in cfg["known_parents_flex"]]
@@ -139,13 +141,14 @@ def _compile_roll_patterns(cfg: dict) -> tuple[list[re.Pattern], re.Pattern, re.
 
 
 def _load_roll_detection_config() -> dict:
-    """Load and validate the [roll_detection] table from mrl_presets.toml.
+    """
+    Load and validate the [roll_detection] table from mrl_presets.toml.
 
     On first run the file does not exist; it is seeded from the bundled
-    mrl_default_presets.toml that ships with the package, then read back.
-    On every subsequent run the user's live copy is used instead, so
-    customisations (extra camera names, site-specific sibling patterns)
-    survive package updates.
+    mrl_default_presets.toml that ships with the package, then read back. On
+    every subsequent run the user's live copy is used instead, so customisations
+    (extra camera names, site-specific sibling patterns) survive package
+    updates.
     """
     data = load_or_seed_toml(PRESETS_PATH, bundled_data(DEFAULT_PRESETS))
 
@@ -169,9 +172,9 @@ def _load_roll_detection_config() -> dict:
     }
 
 
-# Loaded lazily on first use (see _rd) rather than at import time, so that
-# -E/-O stay usable when the config file is invalid and --help/--version
-# never touch (or seed) the config at all.
+# Loaded lazily on first use (see _rd) rather than at import time, so that -E/-O
+# stay usable when the config file is invalid and --help/--version never touch
+# (or seed) the config at all.
 @functools.cache
 def _rd() -> dict:
     """Return the roll-detection config, loading and caching it on first use."""
@@ -179,10 +182,9 @@ def _rd() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Professional acquisition formats.
-# .R3D is intentionally absent here — R3D files are inside RDC directories
-# and we surface RDC-as-clip via the discovery layer instead of treating
-# raw R3D files as clips.
+# Professional acquisition formats. .R3D is intentionally absent here — R3D
+# files are inside RDC directories and we surface RDC-as-clip via the discovery
+# layer instead of treating raw R3D files as clips.
 VIDEO_EXTS = {".mxf", ".mov", ".mp4", ".insv"}
 
 # RED-specific: directory extension that wraps the R3D chunks of one clip.
@@ -190,8 +192,8 @@ RDC_DIR_EXT = ".rdc"
 R3D_FILE_EXT = ".r3d"
 
 # RED sidecars that live *inside* an RDC alongside the R3D chunks. We don't
-# count them, but if any of these turn up *outside* an RDC it means a copy
-# or move went wrong — flag for manual review.
+# count them, but if any of these turn up *outside* an RDC it means a copy or
+# move went wrong — flag for manual review.
 RED_SIDECAR_EXTS = {".rmd", ".rlx", ".rsx"}
 
 # Insta360 camera.
@@ -230,32 +232,32 @@ MIC_EXT = ".mic"
 # a whole-token boundary when naming an iXML family.
 _FAMILY_NAME_SEPARATORS = "_-. "
 
-# Cross-device contamination is detected by reducing each video clip
-# name to a "session signature" and requiring all video clips on a
-# roll to share the same signature. The signature is the sequence of
-# letter-runs in the part of the filename *before the first underscore*.
+# Cross-device contamination is detected by reducing each video clip name to a
+# "session signature" and requiring all video clips on a roll to share the same
+# signature. The signature is the sequence of letter-runs in the part of the
+# filename *before the first underscore*.
 _LETTER_RUN_RE = re.compile(r"[A-Za-z]+")
 
 
 def _session_signature(name: str) -> tuple[str, ...]:
-    """Return a roll-session signature for one clip name.
+    """
+    Return a roll-session signature for one clip name.
 
-    The signature is the sequence of letter-runs (lowercased) in the
-    portion of ``name`` before the first underscore. Two clips from
-    the same camera session always have identical signatures; a
-    mismatch indicates the clips come from different recording sessions
-    that ended up on the same roll directory.
+    The signature is the sequence of letter-runs (lowercased) in the portion of
+    ``name`` before the first underscore. Two clips from the same camera session
+    always have identical signatures; a mismatch indicates the clips come from
+    different recording sessions that ended up on the same roll directory.
 
     Args:
         name: clip name without extension. For RED clips this is the
-            ``.RDC`` directory's basename minus the extension; for
-            GoPro chaptered groups this is the canonical chapter-01
-            stem; for everything else it's the file's stem.
+            ``.RDC`` directory's basename minus the extension; for GoPro
+            chaptered groups this is the canonical chapter-01 stem; for
+            everything else it's the file's stem.
 
     Returns:
-        Tuple of lowercased letter-runs from the pre-underscore prefix.
-        Empty tuple if the prefix has no letters at all (e.g. all-digit
-        names, which match other all-digit names).
+        Tuple of lowercased letter-runs from the pre-underscore prefix. Empty
+        tuple if the prefix has no letters at all (e.g. all-digit names, which
+        match other all-digit names).
     """
     prefix = name.split("_", 1)[0]
     return tuple(m.group(0).lower() for m in _LETTER_RUN_RE.finditer(prefix))
@@ -265,8 +267,8 @@ def _session_signature(name: str) -> tuple[str, ...]:
 # Terminal colors (TTY only — disabled when piping to a file)
 # ---------------------------------------------------------------------------
 
-# Codes come from the shared palette so every tool renders the same hues.
-# stdout and stderr are gated independently (the header prints to stderr).
+# Codes come from the shared palette so every tool renders the same hues. stdout
+# and stderr are gated independently (the header prints to stderr).
 _COLOR = term.supports_color(sys.stdout)
 _COLOR_ERR = term.supports_color(sys.stderr)
 DIM = term.DIM if _COLOR else ""
@@ -275,10 +277,10 @@ DIM_ERR = term.DIM if _COLOR_ERR else ""
 UNDERLINE_ERR = term.UNDERLINE if _COLOR_ERR else ""
 RESET_ERR = term.RESET if _COLOR_ERR else ""
 
-# Windows Explorer reports sizes in GiB (1 GiB = 2^30 bytes) while
-# macOS Finder and Linux tools report in decimal GB (1 GB = 10^9 bytes).
-# We match the convention of the host OS so the numbers agree with what
-# the user sees in their file manager.
+# Windows Explorer reports sizes in GiB (1 GiB = 2^30 bytes) while macOS Finder
+# and Linux tools report in decimal GB (1 GB = 10^9 bytes). We match the
+# convention of the host OS so the numbers agree with what the user sees in
+# their file manager.
 _SIZE_IS_GIB = os.name == "nt"
 _SIZE_DIVISOR = 1_073_741_824 if _SIZE_IS_GIB else 1_000_000_000
 _SIZE_UNIT = "GiB" if _SIZE_IS_GIB else "GB"
@@ -291,29 +293,29 @@ _SIZE_UNIT = "GiB" if _SIZE_IS_GIB else "GB"
 
 @dataclass(frozen=True)
 class Clip:
-    """One logical clip on the rushes log.
+    """
+    One logical clip on the rushes log.
 
-    A clip is either a single media file (the common case — MXF, MOV,
-    MP4, WAV all map 1:1), a RED ``.RDC`` directory whose ``.R3D``
-    children are sequential chunks of one take, or an iXML file family
-    whose files are stems of a single take.
+    A clip is either a single media file (the common case — MXF, MOV, MP4, WAV
+    all map 1:1), a RED ``.RDC`` directory whose ``.R3D`` children are
+    sequential chunks of one take, or an iXML file family whose files are stems
+    of a single take.
 
     Attributes:
         name: Clip name as it appears in the Master Rushes Log, without
-            extension. For files this is ``path.stem``. For RDCs it's
-            the directory's basename minus ``.RDC``. For families it's
-            the take name shared by the members.
+            extension. For files this is ``path.stem``. For RDCs it's the
+            directory's basename minus ``.RDC``. For families it's the take name
+            shared by the members.
         files: All concrete files that contribute size and duration to
-            this clip. For a single-file clip it's a one-element tuple.
-            For an RDC it's all the R3D chunks (sidecar RMD/RLX/RSX
-            files are excluded). For a family it's every member file,
-            ordered by FILE_SET_INDEX. Always non-empty.
+            this clip. For a single-file clip it's a one-element tuple. For an
+            RDC it's all the R3D chunks (sidecar RMD/RLX/RSX files are
+            excluded). For a family it's every member file, ordered by
+            FILE_SET_INDEX. Always non-empty.
         anchor: A representative path used for grouping into rolls and
-            for sort-order purposes. For a single-file clip, the file
-            itself; for an RDC, the RDC directory.
+            for sort-order purposes. For a single-file clip, the file itself;
+            for an RDC, the RDC directory.
         kind: ``"video"`` for video clips (single MXF/MOV/MP4, or any
-            RDC), ``"audio"`` for WAV. Drives the first/last selection
-            rules.
+            RDC), ``"audio"`` for WAV. Drives the first/last selection rules.
     """
 
     name: str
@@ -323,28 +325,30 @@ class Clip:
 
     @property
     def parent(self) -> Path:
-        """Directory the clip lives in, for roll-grouping purposes.
+        """
+        Directory the clip lives in, for roll-grouping purposes.
 
-        For a single file: the file's parent. For an RDC: the RDC's
-        parent (typically an RDM directory). The roll-grouping algorithm
-        treats RDCs as opaque, so it never descends into them.
+        For a single file: the file's parent. For an RDC: the RDC's parent
+        (typically an RDM directory). The roll-grouping algorithm treats RDCs as
+        opaque, so it never descends into them.
         """
         return self.anchor.parent
 
 
 @dataclass(frozen=True)
 class Issue:
-    """A discovered file or directory that we won't silently swallow.
+    """
+    A discovered file or directory that we won't silently swallow.
 
-    Issues are raised during ``find_clips`` for situations where a file
-    is "media-shaped" (a known professional format) but appears in a
-    place that breaks our usual one-clip-equals-one-file rule. The
-    paradigm case is a stray ``.R3D`` outside any ``.RDC`` directory —
-    it's clip data we can't safely attribute to any logical clip, so
-    refusing to fabricate numbers is more useful than guessing.
+    Issues are raised during ``find_clips`` for situations where a file is
+    "media-shaped" (a known professional format) but appears in a place that
+    breaks our usual one-clip-equals-one-file rule. The paradigm case is a stray
+    ``.R3D`` outside any ``.RDC`` directory — it's clip data we can't safely
+    attribute to any logical clip, so refusing to fabricate numbers is more
+    useful than guessing.
 
-    The roll the issue belongs to is determined by ``anchor``'s position
-    in the directory tree, the same way clip-to-roll grouping works.
+    The roll the issue belongs to is determined by ``anchor``'s position in the
+    directory tree, the same way clip-to-roll grouping works.
 
     Attributes:
         anchor: The offending path. For a stray file, the file itself.
@@ -383,11 +387,12 @@ def _r3d_files_in_rdc(rdc: Path) -> list[Path]:
 
 
 def _video_files_in_rdc(rdc: Path) -> list[Path]:
-    """Return non-R3D video files inside an RDC, sorted by name.
+    """
+    Return non-R3D video files inside an RDC, sorted by name.
 
-    RED cameras (Komodo, DSMC3) can record ProRes or H.265 directly
-    into the RDC directory structure instead of R3D. In that case the
-    RDC contains .mov/.mp4/.mxf files rather than .R3D chunks.
+    RED cameras (Komodo, DSMC3) can record ProRes or H.265 directly into the RDC
+    directory structure instead of R3D. In that case the RDC contains
+    .mov/.mp4/.mxf files rather than .R3D chunks.
     """
     try:
         files = [f for f in rdc.iterdir() if f.is_file() and f.suffix.lower() in VIDEO_EXTS]
@@ -398,10 +403,11 @@ def _video_files_in_rdc(rdc: Path) -> list[Path]:
 
 
 def _rdc_to_clip_or_issue(rdc: Path) -> Clip | Issue:
-    """Build a single video Clip from an ``.RDC`` directory, or an Issue if empty.
+    """
+    Build a single video Clip from an ``.RDC`` directory, or an Issue if empty.
 
-    Looks for R3D chunks first, then ProRes/H.265 recorded directly into
-    the RDC (RED Komodo / DSMC3 non-RAW modes).
+    Looks for R3D chunks first, then ProRes/H.265 recorded directly into the RDC
+    (RED Komodo / DSMC3 non-RAW modes).
     """
     chunks = _r3d_files_in_rdc(rdc) or _video_files_in_rdc(rdc)
     if not chunks:
@@ -416,7 +422,8 @@ def _should_skip(name: str) -> bool:
 
 
 def _scan_dir_files(d: Path, filenames: list[str]) -> tuple[list[Clip], list[Issue]]:
-    """Classify the plain files at one directory level into clips and issues.
+    """
+    Classify the plain files at one directory level into clips and issues.
 
     Videos are gathered into a per-directory batch first because GoPro
     chaptering can merge multiple files into one Clip (like RDC dirs merge R3D
@@ -575,23 +582,22 @@ def _build_audio_clips_in_dir(audio_files: list[Path]) -> tuple[list[Clip], list
 
 
 def _parse_gopro_chapter(stem: str) -> tuple[str, str, int, int] | None:
-    """Parse a GoPro chaptered video filename into its components.
+    """
+    Parse a GoPro chaptered video filename into its components.
 
     The pattern is ``G[H|X|P][zz][xxxx]`` where:
       - second letter is the codec (H = AVC, X = HEVC, P = older)
-      - zz is the chapter number (01-99); 01 marks the first chunk of a
-        take, 02+ continues the same recording past the FAT32 / 12 GB
-        size ceiling
-      - xxxx is the take/file number, identical across chunks of one
-        recording
+      - zz is the chapter number (01-99); 01 marks the first chunk of a take,
+        02+ continues the same recording past the FAT32 / 12 GB size ceiling
+      - xxxx is the take/file number, identical across chunks of one recording
 
     Returns:
         ``(prefix, xxxx, chapter, file_no)`` if the stem matches, where
         ``prefix`` is the two-letter encoding prefix (``GH``/``GX``/``GP``),
-        ``xxxx`` is the four-character take string (preserved as-is for
-        sort stability), ``chapter`` is the int zz, and ``file_no`` is
-        the int xxxx. Returns ``None`` if the stem doesn't match — the
-        caller treats it as a regular non-chaptered video file.
+        ``xxxx`` is the four-character take string (preserved as-is for sort
+        stability), ``chapter`` is the int zz, and ``file_no`` is the int xxxx.
+        Returns ``None`` if the stem doesn't match — the caller treats it as a
+        regular non-chaptered video file.
     """
     m = _GOPRO_CHAPTER_RE.match(stem)
     if not m:
@@ -600,18 +606,19 @@ def _parse_gopro_chapter(stem: str) -> tuple[str, str, int, int] | None:
 
 
 def _build_video_clips_in_dir(video_files: list[Path]) -> list[Clip]:
-    """Turn a directory's worth of video files into Clip objects.
+    """
+    Turn a directory's worth of video files into Clip objects.
 
-    Most files map 1:1 to a Clip. The exception is GoPro chaptered
-    recordings: chunks of the same take (matching ``[GH|GX|GP][zz][xxxx]``
-    with shared ``xxxx``) are merged into a single Clip whose ``name``
-    is the lowest-chapter chunk's stem and whose ``files`` are all the
-    chunks ordered by chapter number.
+    Most files map 1:1 to a Clip. The exception is GoPro chaptered recordings:
+    chunks of the same take (matching ``[GH|GX|GP][zz][xxxx]`` with shared
+    ``xxxx``) are merged into a single Clip whose ``name`` is the lowest-chapter
+    chunk's stem and whose ``files`` are all the chunks ordered by chapter
+    number.
 
     Args:
         video_files: list of plain-file video paths in one directory.
-            All files must live in the same directory — chaptering is
-            only ever a within-directory concern, never cross-directory.
+            All files must live in the same directory — chaptering is only ever
+            a within-directory concern, never cross-directory.
 
     Returns:
         Clip list, in the order discovered (caller may re-sort).
@@ -632,10 +639,10 @@ def _build_video_clips_in_dir(video_files: list[Path]) -> list[Clip]:
 
     # Each take of GoPro chaptered video becomes one clip.
     for chunks in gopro_takes.values():
-        # Sort chunks by chapter number so the lowest-chapter chunk is
-        # first and supplies the canonical clip name. We re-parse here
-        # rather than threading the parse through; it's cheap and keeps
-        # the bucket-build above readable.
+        # Sort chunks by chapter number so the lowest-chapter chunk is first and
+        # supplies the canonical clip name. We re-parse here rather than
+        # threading the parse through; it's cheap and keeps the bucket-build
+        # above readable.
         chunks_sorted = sorted(
             chunks,
             key=lambda p: (_parse_gopro_chapter(p.stem) or ("", "", 0, 0))[2],
@@ -659,27 +666,26 @@ def _build_video_clips_in_dir(video_files: list[Path]) -> list[Clip]:
 
 
 def find_clips(root: Path) -> tuple[list[Clip], list[Issue]]:
-    """Walk ``root`` and return ``(clips, issues)`` discovered under it.
+    """
+    Walk ``root`` and return ``(clips, issues)`` discovered under it.
 
-    The walk is RDC-aware: when we encounter a directory whose name ends
-    in ``.RDC``, we emit one ``Clip`` for the whole directory and do
-    *not* descend into it (so the R3D chunks aren't double-counted as
-    individual clips). Everywhere else, we treat each media file as its
-    own clip.
+    The walk is RDC-aware: when we encounter a directory whose name ends in
+    ``.RDC``, we emit one ``Clip`` for the whole directory and do *not* descend
+    into it (so the R3D chunks aren't double-counted as individual clips).
+    Everywhere else, we treat each media file as its own clip.
 
     Args:
         root: directory to walk
 
     Returns:
-        ``(clips, issues)`` where clips is sorted by anchor path
-        (for stable grouping) and issues are in walk order. Either
-        or both may be empty.
+        ``(clips, issues)`` where clips is sorted by anchor path (for stable
+        grouping) and issues are in walk order. Either or both may be empty.
     """
     clips: list[Clip] = []
     issues: list[Issue] = []
 
-    # Edge case: user pointed mrl directly at an RDC. Treat the whole
-    # thing as a single clip (or raise an issue if it's empty) and stop.
+    # Edge case: user pointed mrl directly at an RDC. Treat the whole thing as a
+    # single clip (or raise an issue if it's empty) and stop.
     if _is_rdc_dir(root):
         item = _rdc_to_clip_or_issue(root)
         if isinstance(item, Clip):
@@ -688,25 +694,25 @@ def find_clips(root: Path) -> tuple[list[Clip], list[Issue]]:
             issues.append(item)
         return clips, issues
 
-    # Sony XDCAM sub-stream directory names that contain proxy/sub-stream
-    # MP4s (e.g. XDROOT/Sub).  These are camera-generated delivery
-    # proxies, not camera originals, and must never be counted as clips
-    # or contribute to session-signature checking.
+    # Sony XDCAM sub-stream directory names that contain proxy/sub-stream MP4s
+    # (e.g. XDROOT/Sub).  These are camera-generated delivery proxies, not
+    # camera originals, and must never be counted as clips or contribute to
+    # session-signature checking.
     _SONY_PROXY_DIRS = {"sub"}
 
-    # Use os.walk so we can prune RDC subtrees: when an RDC is found in
-    # `dirs`, we emit it as a Clip and remove it from `dirs` so the
-    # walker doesn't descend.
+    # Use os.walk so we can prune RDC subtrees: when an RDC is found in `dirs`,
+    # we emit it as a Clip and remove it from `dirs` so the walker doesn't
+    # descend.
     for dirpath, dirnames, filenames in os.walk(root):
         d = Path(dirpath)
 
-        # Prune Sony proxy/sub-stream directories before touching anything
-        # else so neither their files nor their subdirectories are visited.
+        # Prune Sony proxy/sub-stream directories before touching anything else
+        # so neither their files nor their subdirectories are visited.
         dirnames[:] = [n for n in dirnames if n.lower() not in _SONY_PROXY_DIRS]
 
-        # Promote any RDC subdirectory in this level to a Clip and stop
-        # the walker from going inside it. Mutate dirnames in place per
-        # os.walk's documented contract.
+        # Promote any RDC subdirectory in this level to a Clip and stop the
+        # walker from going inside it. Mutate dirnames in place per os.walk's
+        # documented contract.
         rdc_names = [n for n in dirnames if n.lower().endswith(RDC_DIR_EXT)]
         for n in rdc_names:
             item = _rdc_to_clip_or_issue(d / n)
@@ -731,14 +737,14 @@ def find_clips(root: Path) -> tuple[list[Clip], list[Issue]]:
 # Known-parent directory detection and roll discovery
 # ---------------------------------------------------------------------------
 
-# Known-parent and known-sibling patterns are loaded from mrl_presets.toml
-# at startup (see _load_roll_detection_config above). The predicates below
-# delegate to the compiled values in _RD so the rest of the codebase is
-# unchanged.
+# Known-parent and known-sibling patterns are loaded from mrl_presets.toml at
+# startup (see _load_roll_detection_config above). The predicates below delegate
+# to the compiled values in _RD so the rest of the codebase is unchanged.
 
 
 def _is_known_sibling(name: str) -> bool:
-    """Return True if ``name`` should always be excluded from roll discovery.
+    """
+    Return True if ``name`` should always be excluded from roll discovery.
 
     Checks against known_siblings_exact (exact, case-insensitive) and
     known_siblings_contains (substring, case-insensitive) from mrl_presets.toml.
@@ -751,7 +757,8 @@ def _is_known_sibling(name: str) -> bool:
 
 
 def _is_known_parent(name: str) -> bool:
-    """Return True if ``name`` is a known-parent directory name.
+    """
+    Return True if ``name`` is a known-parent directory name.
 
     Checks against known_parents (exact), known_parents_cam_prefix,
     known_parents_cam_suffix, and known_parents_flex (regexes) from
@@ -780,11 +787,12 @@ def _has_media(directory: Path) -> bool:
 
 
 def _split_known_parents(d: Path) -> tuple[list[Path], list[Path]] | None:
-    """Split ``d``'s immediate subdirs into (known-parents, non-known-parents).
+    """
+    Split ``d``'s immediate subdirs into (known-parents, non-known-parents).
 
-    Subdirs are sorted by name and known siblings are excluded entirely.
-    Returns ``None`` if ``d`` can't be read (the caller decides how to
-    treat an unreadable directory).
+    Subdirs are sorted by name and known siblings are excluded entirely. Returns
+    ``None`` if ``d`` can't be read (the caller decides how to treat an
+    unreadable directory).
     """
     try:
         subdirs = sorted(
@@ -803,11 +811,12 @@ def _misplaced_roll_warnings(
     kp_name: str,
     parent_name: str,
 ) -> list[tuple[Path, list[str]]]:
-    """Build ``(dir, [warning])`` entries for non-known-parent siblings.
+    """
+    Build ``(dir, [warning])`` entries for non-known-parent siblings.
 
-    A non-KP directory sitting alongside a known parent is a likely
-    misplaced roll, but only flagged when it actually contains media —
-    empty siblings are ignored silently.
+    A non-KP directory sitting alongside a known parent is a likely misplaced
+    roll, but only flagged when it actually contains media — empty siblings are
+    ignored silently.
     """
     out: list[tuple[Path, list[str]]] = []
     for sib in siblings:
@@ -823,7 +832,8 @@ def _misplaced_roll_warnings(
 
 
 def _find_roll_dirs(root: Path) -> list[tuple[Path, list[str]]]:
-    """Return ``[(roll_dir, warnings), ...]`` for rolls under ``root``.
+    """
+    Return ``[(roll_dir, warnings), ...]`` for rolls under ``root``.
 
     Algorithm:
       1. Inspect ``root``'s immediate subdirectories.
@@ -834,8 +844,8 @@ def _find_roll_dirs(root: Path) -> list[tuple[Path, list[str]]]:
          b. If KP2 found → rolls live one level below each KP2 child.
             Non-KP2 siblings of KP2 are included as rolls with a warning.
          c. If no KP2 → non-KP2 children are rolls directly.
-      5. Non-KP siblings of KP1 at root level are included as rolls
-         with a warning (likely misplaced alongside a KP sibling).
+      5. Non-KP siblings of KP1 at root level are included as rolls with a
+         warning (likely misplaced alongside a KP sibling).
     """
     split = _split_known_parents(root)
     if split is None:
@@ -885,54 +895,53 @@ def _find_roll_dirs(root: Path) -> list[tuple[Path, list[str]]]:
 
 
 def _is_under_sony_wrapper(p: Path, wrapper: str) -> bool:
-    """True iff ``p`` has an ancestor directory named exactly ``wrapper``.
+    """
+    True iff ``p`` has an ancestor directory named exactly ``wrapper``.
 
     Used to detect whether a clip lives under ``XDROOT/`` or ``M4ROOT/``.
-    Comparison is case-insensitive because the wrappers can be uppercase
-    or lowercase depending on the camera firmware.
+    Comparison is case-insensitive because the wrappers can be uppercase or
+    lowercase depending on the camera firmware.
     """
     target = wrapper.lower()
     return any(part.lower() == target for part in p.parts)
 
 
 def validate_roll(clips: list[Clip]) -> list[Issue]:
-    """Detect cross-device contamination on a single roll.
+    """
+    Detect cross-device contamination on a single roll.
 
-    A correctly-formatted card from one shoot carries content from
-    exactly one device's recording session. Two markers indicate that
-    a card was used in two different cameras (or two camera modes, or
-    the same camera in two sessions without an intervening format) and
-    the clips landed on the same roll directory:
+    A correctly-formatted card from one shoot carries content from exactly one
+    device's recording session. Two markers indicate that a card was used in two
+    different cameras (or two camera modes, or the same camera in two sessions
+    without an intervening format) and the clips landed on the same roll
+    directory:
 
     1. **Sony dual-wrapper populated.** The card has clips under both
-       ``XDROOT/`` (XAVC mode) and ``M4ROOT/`` (XAVC-S mode). One
-       populated and the other empty is fine — some Sony cameras create
-       both directory trees by default. Both populated means the card
-       saw two recording modes.
+       ``XDROOT/`` (XAVC mode) and ``M4ROOT/`` (XAVC-S mode). One populated and
+       the other empty is fine — some Sony cameras create both directory trees
+       by default. Both populated means the card saw two recording modes.
 
-    2. **Mixed session signature.** Each video clip name reduces to a
-       session signature (the sequence of letter-runs before the first
-       underscore — see ``_session_signature`` for details). All video
-       clips on one roll should share the same signature; cameras don't
-       change naming schemes mid-session. A mismatch means the card
-       carries content from different recording sessions: different
-       Sony slot letters (``C001C001`` vs ``A001C001``), different
-       GoPro encodings (``GH010001`` vs ``GX010002``), different
-       custom-prefix cameras (``ABABABAB001`` vs ``DADADADA002``), or
+    2. **Mixed session signature.** Each video clip name reduces to a session
+       signature (the sequence of letter-runs before the first underscore — see
+       ``_session_signature`` for details). All video clips on one roll should
+       share the same signature; cameras don't change naming schemes
+       mid-session. A mismatch means the card carries content from different
+       recording sessions: different Sony slot letters (``C001C001`` vs
+       ``A001C001``), different GoPro encodings (``GH010001`` vs ``GX010002``),
+       different custom-prefix cameras (``ABABABAB001`` vs ``DADADADA002``), or
        even structurally different naming conventions on the same card.
 
-    Audio clips are exempt from the signature check because soundies
-    routinely rename WAVs with scene/take labels (``SC_15A_TK1``,
+    Audio clips are exempt from the signature check because soundies routinely
+    rename WAVs with scene/take labels (``SC_15A_TK1``,
     ``room_tone_restaurant``, etc.).
 
     Args:
         clips: roll's clip list (post-grouping).
 
     Returns:
-        List of ``Issue``s anchored to representative clip paths.
-        Empty if the roll passes all checks. Each issue's ``anchor``
-        points at one of the offending files so the user can locate
-        the contamination quickly.
+        List of ``Issue``s anchored to representative clip paths. Empty if the
+        roll passes all checks. Each issue's ``anchor`` points at one of the
+        offending files so the user can locate the contamination quickly.
     """
     issues: list[Issue] = []
     videos = [c for c in clips if c.kind == "video"]
@@ -957,16 +966,16 @@ def validate_roll(clips: list[Clip]) -> list[Issue]:
         )
 
     # --- Check: Mixed session signature across video clips -----------
-    # Group video clips by their session signature. If we see more than
-    # one signature, the roll mixes content from different sessions.
+    # Group video clips by their session signature. If we see more than one
+    # signature, the roll mixes content from different sessions.
     by_signature: dict[tuple[str, ...], list[Clip]] = {}
     for c in videos:
         sig = _session_signature(c.name)
         by_signature.setdefault(sig, []).append(c)
 
     if len(by_signature) > 1:
-        # Build a human-readable summary using one example clip name
-        # per signature group, plus the count.
+        # Build a human-readable summary using one example clip name per
+        # signature group, plus the count.
         summary_parts = []
         for _sig, group in sorted(
             by_signature.items(),
@@ -1012,7 +1021,8 @@ _MICROSECONDS = 1_000_000
 
 
 def _normalize_timestamp(s: str) -> str:
-    """Normalise a recorder timestamp to a sortable ISO-ish string.
+    """
+    Normalise a recorder timestamp to a sortable ISO-ish string.
 
     Returns ``""`` if the input doesn't look like a date or carries the
     all-zeros placeholder some recorders write when their clock is unset.
@@ -1032,7 +1042,8 @@ def _normalize_timestamp(s: str) -> str:
 
 
 def audio_creation_times(wavs: list[Path]) -> dict[Path, str]:
-    """Return ``{path: sortable_timestamp}`` for each WAV, via ffprobe.
+    """
+    Return ``{path: sortable_timestamp}`` for each WAV, via ffprobe.
 
     The fallback path for WAVs whose ``bext`` chunk we couldn't read natively —
     a stripped or non-BWF WAV, or a file whose header is damaged. ffprobe reads
@@ -1087,7 +1098,8 @@ def audio_creation_times(wavs: list[Path]) -> dict[Path, str]:
 
 
 def _sort_key_for_audio(path: Path, embedded_ts: str) -> str:
-    """Return a sortable key for a WAV: embedded timestamp, else mtime fallback.
+    """
+    Return a sortable key for a WAV: embedded timestamp, else mtime fallback.
 
     Embedded timestamps are recorder-written and survive copies between
     drives. We prefer them. The mtime fallback uses microsecond precision so
@@ -1109,10 +1121,10 @@ def _audio_sort_keys(paths: list[Path]) -> dict[Path, str]:
     Return ``{path: sort_key}`` for audio files, in recording order.
 
     Timestamps come from the header read natively — the same pass that reads
-    FILE_SET for family grouping, so a WAV missing a ``bext`` chunk but
-    carrying iXML is still served without a subprocess. Only files that yielded
-    no timestamp at all fall through to ``audio_creation_times``, which spawns
-    an ffprobe each.
+    FILE_SET for family grouping, so a WAV missing a ``bext`` chunk but carrying
+    iXML is still served without a subprocess. Only files that yielded no
+    timestamp at all fall through to ``audio_creation_times``, which spawns an
+    ffprobe each.
 
     Keys carry sub-second precision wherever the recorder wrote a
     sample-accurate time of day.
@@ -1149,7 +1161,8 @@ def _audio_sort_keys(paths: list[Path]) -> dict[Path, str]:
 
 
 def first_last_clips(clips: list[Clip]) -> tuple[str, str]:
-    """Return ``(first_clip, last_clip)`` for one roll.
+    """
+    Return ``(first_clip, last_clip)`` for one roll.
 
     Rules:
       - If any video clips are present, only video clips are considered
@@ -1224,7 +1237,8 @@ def first_last_clips(clips: list[Clip]) -> tuple[str, str]:
 
 
 def total_size_gb(clips: list[Clip], roll_root: Path | None = None) -> float:
-    """Return the roll size in GB (macOS/Linux) or GiB (Windows).
+    """
+    Return the roll size in GB (macOS/Linux) or GiB (Windows).
 
     When ``roll_root`` is provided, walks the entire directory tree so
     the result matches what Finder/Explorer reports — sidecar files
@@ -1260,7 +1274,8 @@ def total_size_gb(clips: list[Clip], roll_root: Path | None = None) -> float:
 
 
 def total_duration_seconds(clips: list[Clip]) -> float:
-    """Aggregate video duration across all clips via ffprobe.
+    """
+    Aggregate video duration across all clips via ffprobe.
 
     Audio clips contribute zero (the rushes log doesn't track duration
     for sound rolls). Video file paths are flattened across all clips —
@@ -1326,7 +1341,8 @@ def format_hms(seconds: float) -> str:
 
 
 def render_roll(clips: list[Clip], fields: list[str], roll_root: Path | None = None) -> list[str]:
-    """Build the ordered list of cell values for one roll (no roll label).
+    """
+    Build the ordered list of cell values for one roll (no roll label).
 
     ``fields`` is an ordered list of field keys to emit, derived from the
     order flags were given on the command line. Valid keys:
@@ -1444,7 +1460,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _collect_rolls(args: argparse.Namespace) -> list[tuple[str, Path, list[Clip], list[Issue]]] | None:
-    """Discover rolls for the input path(s), validating each roll's contents.
+    """
+    Discover rolls for the input path(s), validating each roll's contents.
 
     Multi-path mode treats each argument as a named roll directly (trusting
     the user's grouping). Single-path mode uses ``_find_roll_dirs`` to locate
@@ -1484,7 +1501,8 @@ def _collect_rolls(args: argparse.Namespace) -> list[tuple[str, Path, list[Clip]
 
 
 def _report_broken_rolls(rolls: list[tuple[str, Path, list[Clip], list[Issue]]], *, force: bool = False) -> bool:
-    """Print stderr diagnostics for every roll with issues.
+    """
+    Print stderr diagnostics for every roll with issues.
 
     Done before stdout so the user sees warnings first when stderr and
     stdout share a terminal. Returns True if any roll had issues.
@@ -1543,7 +1561,8 @@ def _raw_row(
 
 
 def _pad_row(cells: list[str], widths: list[int], *, pad_last: bool = False) -> str:
-    """Space-pad each cell to its column width, join with a single tab.
+    """
+    Space-pad each cell to its column width, join with a single tab.
 
     The last cell is only padded when ``pad_last=True`` — i.e. when a
     courtesy roll label follows and needs to land in an aligned column.
@@ -1561,7 +1580,8 @@ def _pad_row(cells: list[str], widths: list[int], *, pad_last: bool = False) -> 
 
 
 def _clipboard_tsv(rows: list[tuple[str, list[str]]]) -> str:
-    """Build strict TSV for clipboard: no padding, no header.
+    """
+    Build strict TSV for clipboard: no padding, no header.
 
     Cells come from ``_raw_row`` which only includes requested fields —
     roll is present iff ``-r`` was given. No courtesy labels, no trailing
@@ -1571,12 +1591,12 @@ def _clipboard_tsv(rows: list[tuple[str, list[str]]]) -> str:
 
 
 def _copy_to_clipboard(text: str) -> None:
-    """Copy ``text`` to the system clipboard. Silent no-op on failure.
+    """
+    Copy ``text`` to the system clipboard. Silent no-op on failure.
 
-    Tries pyperclip first (handles macOS, Windows, Linux X11/Wayland,
-    WSL). Falls back to direct subprocess calls (pbcopy / clip / xclip)
-    if pyperclip raises — e.g. no clipboard mechanism available on a
-    headless Linux box.
+    Tries pyperclip first (handles macOS, Windows, Linux X11/Wayland, WSL).
+    Falls back to direct subprocess calls (pbcopy / clip / xclip) if pyperclip
+    raises — e.g. no clipboard mechanism available on a headless Linux box.
     """
     try:
         pyperclip.copy(text)
@@ -1607,12 +1627,13 @@ def _render_rolls(
     multi: bool,
     had_issues: bool,
 ) -> int:
-    """Render surviving rolls: values to stdout, aligned header to stderr.
+    """
+    Render surviving rolls: values to stdout, aligned header to stderr.
 
-    Copies the strict (unpadded) TSV to the clipboard. The table layout
-    (header + one row per roll) is used whenever more than one roll was
-    found; a lone roll gets the compact single-roll layout. Returns the
-    process exit code: 1 if any roll had issues, else 0.
+    Copies the strict (unpadded) TSV to the clipboard. The table layout (header
+    + one row per roll) is used whenever more than one roll was found; a lone
+    roll gets the compact single-roll layout. Returns the process exit code: 1
+    if any roll had issues, else 0.
     """
     want_roll = "roll" in fields
     data_fields = [f for f in fields if f != "roll"]
@@ -1655,36 +1676,35 @@ def _render_rolls(
 
 
 def _main(argv: list[str] | None = None) -> int:
-    """Parse command-line arguments and emit one rushes-log line per roll.
+    """
+    Parse command-line arguments and emit one rushes-log line per roll.
 
     The flow is:
 
-      1. Parse flags. Combined POSIX-style flags work (``-csdn``).
-         If no field flags are passed, all of them are emitted.
-      2. For each input path, run ``find_clips`` to discover clips
-         and issues, then identifies rolls via known-parent detection.
-      3. For each resulting roll, run ``validate_roll`` to detect
-         cross-device contamination (mixed slot prefixes, GoPro
-         encodings, Sony XDROOT+M4ROOT both populated). Merge any
-         resulting issues with discovery-time issues.
-      4. Print stderr diagnostics for every broken roll, then drop
-         broken rolls from stdout output entirely (so partial values
-         like size or count don't end up pasted into the log).
-         ``--force`` overrides the drop: broken rolls are emitted
-         anyway (warnings still print) and the exit code stays 0.
-      5. Render the surviving rolls. Always tab-separated values,
-         space-padded so columns align visually in the terminal.
-         Also copies strict TSV (no padding) to the system clipboard.
+      1. Parse flags. Combined POSIX-style flags work (``-csdn``). If no field
+         flags are passed, all of them are emitted.
+      2. For each input path, run ``find_clips`` to discover clips and issues,
+         then identifies rolls via known-parent detection.
+      3. For each resulting roll, run ``validate_roll`` to detect cross-device
+         contamination (mixed slot prefixes, GoPro encodings, Sony XDROOT+M4ROOT
+         both populated). Merge any resulting issues with discovery-time issues.
+      4. Print stderr diagnostics for every broken roll, then drop broken rolls
+         from stdout output entirely (so partial values like size or count don't
+         end up pasted into the log). ``--force`` overrides the drop: broken
+         rolls are emitted anyway (warnings still print) and the exit code stays
+         0.
+      5. Render the surviving rolls. Always tab-separated values, space-padded
+         so columns align visually in the terminal. Also copies strict TSV (no
+         padding) to the system clipboard.
 
     Returns:
-        Exit code: ``0`` on full success, ``1`` if any roll had issues
-        (whether or not other rolls produced output) or if no media
-        was found at all.
+        Exit code: ``0`` on full success, ``1`` if any roll had issues (whether
+        or not other rolls produced output) or if no media was found at all.
     """
     args = _build_parser().parse_args(argv)
 
-    # -O/-E: open presets in the default app or $EDITOR, then exit —
-    # these flags short-circuit everything else.
+    # -O/-E: open presets in the default app or $EDITOR, then exit — these flags
+    # short-circuit everything else.
     if maybe_open_config(PRESETS_PATH, open_app=args.open_presets, edit=args.edit_presets, label="presets config file"):
         return 0
 
@@ -1699,11 +1719,11 @@ def _main(argv: list[str] | None = None) -> int:
 
     had_issues = _report_broken_rolls(rolls, force=args.force)
 
-    # Drop broken rolls from stdout. Even if -s and -n would technically
-    # be unaffected by the issue, emitting any partial value risks the
-    # DIT pasting it into the log without realizing the roll is suspect.
-    # --force keeps them in: the user has investigated and accepted the
-    # warnings, so output is emitted and the exit code stays 0.
+    # Drop broken rolls from stdout. Even if -s and -n would technically be
+    # unaffected by the issue, emitting any partial value risks the DIT pasting
+    # it into the log without realizing the roll is suspect. --force keeps them
+    # in: the user has investigated and accepted the warnings, so output is
+    # emitted and the exit code stays 0.
     if args.force:
         valid_rolls = [(n, root, c) for (n, root, c, _i) in rolls]
         had_issues = False
