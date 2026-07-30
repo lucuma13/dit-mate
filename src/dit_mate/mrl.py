@@ -13,7 +13,9 @@ Handles the directory layouts that common camera copy tools produce:
 - RED ProRes/H.265:  ``<ROLL>/<RDM>/<CLIPNAME>.RDC/<CLIPNAME>.mov`` (Komodo/DSMC3)
 - GoPro:             ``<ROLL>/<CLIPNAME>.MP4`` + ``.LRV`` proxy + ``.WAV``
 - Insta360:          ``<ROLL>/DCIM/Camera01/<CLIPNAME>.insv``
-- Sound mixer WAVs:  ``<ROLL>/<CLIPNAME>.wav``
+- Polywavs:          ``<ROLL>/<CLIPNAME>.wav``
+- iXML families:     ``<ROLL>/<TAKE>/<TAKE>_<CHANNEL>.wav`` — the files
+  of one recording collapse into a single clip.
 
 Multi-roll detection
 --------------------
@@ -52,7 +54,7 @@ from pathlib import Path
 
 import pyperclip
 
-from dit_mate._internal import term
+from dit_mate._internal import bwf, term
 from dit_mate._internal.binaries import invoke, run_capture
 from dit_mate._internal.config import CONFIG_DIR, bundled_data, load_or_seed_toml
 from dit_mate._internal.openers import maybe_open_config
@@ -219,8 +221,14 @@ _GOPRO_CHAPTER_RE = re.compile(r"^G([HXP])(\d{2})(\d{4})$", re.IGNORECASE)
 # ZAX is Zaxcom's proprietary MARF container.
 # MIC is Sound Devices' proprietary container.
 AUDIO_EXTS = {".wav", ".zax", ".mic"}
+WAV_EXT = ".wav"
 ZAX_EXT = ".zax"
 MIC_EXT = ".mic"
+
+# Separators recorders put between a take name and a channel token (e.g.
+# ``AUDIOT01_L``, ``TAKE12-Tr3``). Used to trim a common filename prefix back to
+# a whole-token boundary when naming an iXML family.
+_FAMILY_NAME_SEPARATORS = "_-. "
 
 # Cross-device contamination is detected by reducing each video clip
 # name to a "session signature" and requiring all video clips on a
@@ -286,17 +294,20 @@ class Clip:
     """One logical clip on the rushes log.
 
     A clip is either a single media file (the common case — MXF, MOV,
-    MP4, WAV all map 1:1) or a RED ``.RDC`` directory whose ``.R3D``
-    children are sequential chunks of one take.
+    MP4, WAV all map 1:1), a RED ``.RDC`` directory whose ``.R3D``
+    children are sequential chunks of one take, or an iXML file family
+    whose files are stems of a single take.
 
     Attributes:
         name: Clip name as it appears in the Master Rushes Log, without
             extension. For files this is ``path.stem``. For RDCs it's
-            the directory's basename minus ``.RDC``.
+            the directory's basename minus ``.RDC``. For families it's
+            the take name shared by the members.
         files: All concrete files that contribute size and duration to
             this clip. For a single-file clip it's a one-element tuple.
             For an RDC it's all the R3D chunks (sidecar RMD/RLX/RSX
-            files are excluded). Always non-empty.
+            files are excluded). For a family it's every member file,
+            ordered by FILE_SET_INDEX. Always non-empty.
         anchor: A representative path used for grouping into rolls and
             for sort-order purposes. For a single-file clip, the file
             itself; for an RDC, the RDC directory.
@@ -408,15 +419,16 @@ def _scan_dir_files(d: Path, filenames: list[str]) -> tuple[list[Clip], list[Iss
     """Classify the plain files at one directory level into clips and issues.
 
     Videos are gathered into a per-directory batch first because GoPro
-    chaptering can merge multiple files into one Clip (like RDC dirs merge
-    R3D chunks); the batch is handed to ``_build_video_clips_in_dir`` which
-    knows that rule. Audio files are simpler — one Clip per file. Stray
-    .R3D / RED sidecars (RDC dirs were already pruned by the caller) and are
-    reported as issues.
+    chaptering can merge multiple files into one Clip (like RDC dirs merge R3D
+    chunks); the batch is handed to ``_build_video_clips_in_dir`` which knows
+    that rule. Audio is batched for the same reason — the files of one iXML
+    family merge into one Clip. Stray .R3D / RED sidecars (RDC dirs were already
+    pruned by the caller) are reported as issues.
     """
     clips: list[Clip] = []
     issues: list[Issue] = []
     dir_videos: list[Path] = []
+    dir_audio: list[Path] = []
     for fn in filenames:
         if _should_skip(fn):
             continue
@@ -430,7 +442,7 @@ def _scan_dir_files(d: Path, filenames: list[str]) -> tuple[list[Clip], list[Iss
         if ext in VIDEO_EXTS:
             dir_videos.append(f)
         elif ext in AUDIO_EXTS:
-            clips.append(Clip(name=f.stem, files=(f,), anchor=f, kind="audio"))
+            dir_audio.append(f)
         elif ext == R3D_FILE_EXT:
             # RDC dirs were pruned before the file loop, so any .R3D here
             # is in a non-RDC parent — definitively stray.
@@ -441,6 +453,124 @@ def _scan_dir_files(d: Path, filenames: list[str]) -> tuple[list[Clip], list[Iss
 
     if dir_videos:
         clips.extend(_build_video_clips_in_dir(dir_videos))
+    if dir_audio:
+        audio_clips, audio_issues = _build_audio_clips_in_dir(dir_audio)
+        clips.extend(audio_clips)
+        issues.extend(audio_issues)
+    return clips, issues
+
+
+def _file_set_index_key(raw: str) -> tuple[int, int, str]:
+    """
+    Sort key for an iXML FILE_SET_INDEX. The spec's convention is 1..n for mono
+    files and letters A, B… for multi-poly ones. Files with no index sort last.
+    """
+    if raw.isdigit():
+        return (0, int(raw), "")
+    if raw:
+        return (1, 0, raw.upper())
+    return (2, 0, "")
+
+
+def _family_name(members: list[Path]) -> str:
+    """
+    Return the clip name for an iXML file family.
+
+    The name is derived from the filenames rather than from iXML. FILE_SET
+    carries an optional FAMILY_NAME — but it is deliberately ignored: it is
+    non-unique, largely unused and potentially obscure to the media manager.
+
+    Preference order:
+
+    1. The containing directory's name, when every stem starts with it.
+       Recorders often write each take into its own folder named after the take.
+    2. The stems' longest common prefix, trimmed back to a separator boundary.
+       This covers flat layouts, where a whole directory holds every take's
+       files side by side.
+    3. The alphabetically first stem, unchanged. A last resort for families
+       whose names share no usable prefix.
+
+    Args:
+        members: the family's files, non-empty.
+    """
+    parent = members[0].parent
+    stems = sorted(p.stem for p in members)
+    if parent.name and all(s.lower().startswith(parent.name.lower()) for s in stems):
+        return parent.name
+
+    prefix = os.path.commonprefix(stems)
+    # Trim a partial trailing token: cut at the last separator, then drop it.
+    cut = max((prefix.rfind(sep) for sep in _FAMILY_NAME_SEPARATORS), default=-1)
+    if cut > 0:
+        return prefix[:cut].rstrip(_FAMILY_NAME_SEPARATORS)
+    return stems[0]
+
+
+def _build_audio_clips_in_dir(audio_files: list[Path]) -> tuple[list[Clip], list[Issue]]:
+    """
+    Turn a directory's worth of audio files into Clip objects.
+
+    For most files the mapping to clips is bijective. An exception is an iXML
+    file family: one recorded take delivered as several stems, and a rushes log
+    requires clips and not files. A recorder might write one file per channel
+    (e.g. five iso tracks plus an L/R mix is seven files for a single take), so
+    families are grouped by ``iXML`` FILE_SET/FAMILY_UID.
+
+    Returns:
+        ``(clips, issues)``. An issue is raised for a family holding a different
+        number of files than TOTAL_FILES declared. The family is still grouped
+        so the reported name and ordering are right under ``--force``, but the
+        roll is withheld until the DIT has looked.
+    """
+    headers: dict[Path, bwf.WavHeader] = {}
+    for f in audio_files:
+        if f.suffix.lower() != WAV_EXT:
+            continue
+        header = bwf.read_header(f)
+        if header is not None:
+            headers[f] = header
+
+    # A WAV carrying a FAMILY_UID is a family member, mono or poly alike;
+    # everything else (no iXML, unreadable, ZAX/MIC) is a clip on its own.
+    families: dict[str, list[Path]] = {}
+    singles: list[Path] = []
+    for f in audio_files:
+        header = headers.get(f)
+        if header is not None and header.family_uid:
+            families.setdefault(header.family_uid, []).append(f)
+        else:
+            singles.append(f)
+
+    clips = [Clip(name=f.stem, files=(f,), anchor=f, kind="audio") for f in singles]
+    issues: list[Issue] = []
+
+    for members in families.values():
+        if len(members) == 1:
+            # A one-file family is just a clip — the reference iXML file is
+            # exactly this, TOTAL_FILES=1. With nothing to group it against,
+            # its own stem is already the best name available.
+            f = members[0]
+            clips.append(Clip(name=f.stem, files=(f,), anchor=f, kind="audio"))
+            continue
+        # FILE_SET_INDEX is the recorder's own ordering; name breaks ties.
+        ordered = sorted(members, key=lambda p: (_file_set_index_key(headers[p].file_set_index), p.name))
+        name = _family_name(ordered)
+        clips.append(Clip(name=name, files=tuple(ordered), anchor=ordered[0], kind="audio"))
+
+        declared = headers[ordered[0]].total_files
+        if declared is not None and declared != len(ordered):
+            issues.append(
+                Issue(
+                    anchor=ordered[0],
+                    message=(
+                        f"iXML family '{name}' declares TOTAL_FILES={declared} "
+                        f"but {len(ordered)} files carry its FAMILY_UID — a track "
+                        f"may have been deleted, or the copy may be incomplete: "
+                        f"{ordered[0].parent}"
+                    ),
+                )
+            )
+
     return clips, issues
 
 
@@ -876,6 +1006,10 @@ _FFPROBE_WORKERS = 8
 # Match a sortable timestamp in any common form recorders write.
 _DATE_PREFIX_RE = re.compile(r"^(\d{4})[-:](\d{2})[-:](\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?")
 
+#: Sub-second precision of a sort key. Matches the ``%f`` the mtime fallback
+#: formats with, so keys from either source compare as plain strings.
+_MICROSECONDS = 1_000_000
+
 
 def _normalize_timestamp(s: str) -> str:
     """Normalise a recorder timestamp to a sortable ISO-ish string.
@@ -900,11 +1034,15 @@ def _normalize_timestamp(s: str) -> str:
 def audio_creation_times(wavs: list[Path]) -> dict[Path, str]:
     """Return ``{path: sortable_timestamp}`` for each WAV, via ffprobe.
 
+    The fallback path for WAVs whose ``bext`` chunk we couldn't read natively —
+    a stripped or non-BWF WAV, or a file whose header is damaged. ffprobe reads
+    tags the RIFF walk can't, such as ``creation_time`` on RF64 remuxes.
+
     ffprobe cannot batch multiple files into one JSON document, so one
     subprocess is spawned per file — in parallel (see ``_FFPROBE_WORKERS``),
-    since the work is all subprocess wait time. Probes BWF/iXML tags stored
-    in the WAV format container: ``creation_time``, ``origination_date``
-    + ``origination_time``, ``date``. The first usable value wins. Missing or
+    since the work is all subprocess wait time. Probes BWF/iXML tags stored in
+    the WAV format container: ``creation_time``, ``origination_date`` +
+    ``origination_time``, ``date``. The first usable value wins. Missing or
     unparsable values map to empty strings; the caller falls back to
     ``st_mtime``.
     """
@@ -952,10 +1090,10 @@ def _sort_key_for_audio(path: Path, embedded_ts: str) -> str:
     """Return a sortable key for a WAV: embedded timestamp, else mtime fallback.
 
     Embedded timestamps are recorder-written and survive copies between
-    drives. We prefer them. The mtime fallback uses microsecond precision
-    so files written within the same second still sort by recording
-    order; embedded BWF timestamps are second-precision and unlikely to
-    collide on a real recorder.
+    drives. We prefer them. The mtime fallback uses microsecond precision so
+    files written within the same second still sort by recording order —
+    matching the precision ``_audio_sort_keys`` gets from a recorder that
+    writes a sample-accurate time of day.
     """
     if embedded_ts:
         return embedded_ts
@@ -964,6 +1102,45 @@ def _sort_key_for_audio(path: Path, embedded_ts: str) -> str:
         return datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")
     except OSError:
         return ""
+
+
+def _audio_sort_keys(paths: list[Path]) -> dict[Path, str]:
+    """
+    Return ``{path: sort_key}`` for audio files, in recording order.
+
+    Timestamps come from the header read natively — the same pass that reads
+    FILE_SET for family grouping, so a WAV missing a ``bext`` chunk but
+    carrying iXML is still served without a subprocess. Only files that yielded
+    no timestamp at all fall through to ``audio_creation_times``, which spawns
+    an ffprobe each.
+
+    Keys carry sub-second precision wherever the recorder wrote a
+    sample-accurate time of day.
+    """
+    keys: dict[Path, str] = {}
+    needs_ffprobe: list[Path] = []
+    for p in paths:
+        header = bwf.read_header(p) if p.suffix.lower() == WAV_EXT else None
+        if header is not None and header.has_timestamp:
+            stamp = _normalize_timestamp(f"{header.origination_date} {header.origination_time}".strip())
+            if stamp:
+                # Append the sample-accurate fraction when the recorder gave us
+                # one. A file without it keeps its bare second, which sorts
+                # first among an equal second.
+                subsecond = header.subsecond
+                if subsecond is not None:
+                    # Clamped so rounding can never carry into a seventh digit,
+                    # which would sort above every honest fraction.
+                    micros = min(round(subsecond * _MICROSECONDS), _MICROSECONDS - 1)
+                    stamp = f"{stamp}.{micros:06d}"
+                keys[p] = stamp
+                continue
+        needs_ffprobe.append(p)
+
+    ts_map = audio_creation_times([p for p in needs_ffprobe if p.suffix.lower() == WAV_EXT])
+    for p in needs_ffprobe:
+        keys[p] = _sort_key_for_audio(p, ts_map.get(p, ""))
+    return keys
 
 
 # ---------------------------------------------------------------------------
@@ -982,8 +1159,10 @@ def first_last_clips(clips: list[Clip]) -> tuple[str, str]:
         times only reflect recording order if the copy tool preserved
         them — clip names, being sequential, may disagree after a lossy
         offload.
-      - For audio-only rolls of WAV files, sort by creation date because
-        alphabetical order can lie.
+      - For audio-only rolls of WAV files, sort by the recorder's own ``bext``
+        date and time because alphabetical order can lie. An iXML family is one
+        clip by then, so its member files never compete for an endpoint; the
+        family sorts by its earliest member.
       - For audio-only rolls containing **any ZAX files** (Zaxcom MARF
         format) or **MIC files** (Sound Devices proprietary format), sort
         everything alphabetically. These formats are unreadable by ffprobe,
@@ -1031,13 +1210,11 @@ def first_last_clips(clips: list[Clip]) -> tuple[str, str]:
         ordered_audio = sorted(audios, key=lambda c: c.name)
         return ordered_audio[0].name, ordered_audio[-1].name
 
-    # All-WAV audio roll: probe BWF dates and sort by recording timestamp.
-    wav_paths = [c.files[0] for c in audios]
-    ts_map = audio_creation_times(wav_paths)
-    ordered_audio = sorted(
-        audios,
-        key=lambda c: _sort_key_for_audio(c.files[0], ts_map.get(c.files[0], "")),
-    )
+    # All-WAV audio roll: read BWF dates and sort by recording timestamp. A
+    # family sorts by its earliest member (members are usually, but not
+    # necessarily, simultaneous).
+    keys = _audio_sort_keys([f for c in audios for f in c.files])
+    ordered_audio = sorted(audios, key=lambda c: min(keys.get(f, "") for f in c.files))
     return ordered_audio[0].name, ordered_audio[-1].name
 
 
