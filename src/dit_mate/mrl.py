@@ -1273,7 +1273,7 @@ def total_size_gb(clips: list[Clip], roll_root: Path | None = None) -> float:
 # ---------------------------------------------------------------------------
 
 
-def total_duration_seconds(clips: list[Clip]) -> float:
+def total_duration_seconds(clips: list[Clip]) -> tuple[float, list[Path]]:
     """
     Aggregate video duration across all clips via ffprobe.
 
@@ -1290,8 +1290,8 @@ def total_duration_seconds(clips: list[Clip]) -> float:
     as one virtual input so per-file durations are not individually
     accessible.
 
-    Returns 0.0 if ffprobe is not installed, no video clips are present,
-    or all files failed to parse.
+    Returns ``(seconds, failed)``, where *failed* lists the video files
+    ffprobe returned no usable duration for.
     """
     video_files: list[Path] = []
     for c in clips:
@@ -1300,9 +1300,9 @@ def total_duration_seconds(clips: list[Clip]) -> float:
         video_files.extend(c.files)
 
     if not video_files:
-        return 0.0
+        return 0.0, []
 
-    def _probe_duration(f: Path) -> float:
+    def _probe_duration(f: Path) -> float | None:
         raw = run_capture(
             [
                 "ffprobe",
@@ -1316,15 +1316,22 @@ def total_duration_seconds(clips: list[Clip]) -> float:
             ]
         )
         if not raw.strip():
-            return 0.0
+            return None
         try:
             dur = json.loads(raw).get("format", {}).get("duration", "")
-            return float(dur) if dur else 0.0
+            return float(dur) if dur else None
         except (json.JSONDecodeError, ValueError, AttributeError):
-            return 0.0
+            return None
 
     with ThreadPoolExecutor(max_workers=min(_FFPROBE_WORKERS, len(video_files))) as pool:
-        return sum(pool.map(_probe_duration, video_files))
+        probed = list(pool.map(_probe_duration, video_files))
+
+    total = sum(d for d in probed if d is not None)
+    failed = [f for f, d in zip(video_files, probed, strict=True) if d is None]
+    return total, failed
+
+
+_UNKNOWN_DURATION = "--:--:--"
 
 
 def format_hms(seconds: float) -> str:
@@ -1361,13 +1368,24 @@ def render_roll(clips: list[Clip], fields: list[str], roll_root: Path | None = N
 
     _duration: float | None = None
     _any_video: bool | None = None
+    _unknown = False
 
     def get_duration() -> str:
-        nonlocal _duration, _any_video
+        nonlocal _duration, _any_video, _unknown
         if _duration is None:
-            _duration = total_duration_seconds(clips)
+            _duration, failed = total_duration_seconds(clips)
             _any_video = any(c.kind == "video" for c in clips)
-        return format_hms(_duration) if _any_video else ""
+            if failed and _any_video:
+                n_video = sum(len(c.files) for c in clips if c.kind == "video")
+                _unknown = True
+                print(
+                    f"Warning: ffprobe read no duration for {len(failed)}/{n_video} "
+                    f"video files (first: {failed[0].name}) — duration unavailable.",
+                    file=sys.stderr,
+                )
+        if not _any_video:
+            return ""
+        return _UNKNOWN_DURATION if _unknown else format_hms(_duration)
 
     # Thunk dispatch: each field maps to a zero-arg producer so only the
     # requested columns are computed (first/last share get_first_last).
