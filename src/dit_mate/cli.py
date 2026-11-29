@@ -12,6 +12,7 @@ Every tool is its own command; this entry point is a signpost, not a dispatcher.
 import importlib.metadata
 import sys
 
+from dit_mate._internal.signals import run_gracefully
 from dit_mate._internal.term import DIM, RESET, supports_color
 from dit_mate.update_checker import run_with_update_check
 
@@ -68,4 +69,4 @@ def _main() -> None:
 
 
 def main() -> None:
-    run_with_update_check("dit-mate", __version__, _main)
+    run_gracefully(lambda: run_with_update_check("dit-mate", __version__, _main))

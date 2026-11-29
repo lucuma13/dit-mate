@@ -24,7 +24,6 @@ import json
 import os
 import re
 import shutil
-import signal
 import sys
 import tempfile
 from collections.abc import Callable, Generator, Iterator
@@ -33,6 +32,7 @@ from pathlib import Path
 
 from dit_mate._internal import term
 from dit_mate._internal.binaries import run_capture, stream_lines
+from dit_mate._internal.signals import run_gracefully
 from dit_mate._internal.utils import FieldOrderAction
 from dit_mate.update_checker import run_with_update_check
 
@@ -1401,13 +1401,6 @@ def _main(argv: list[str] | None = None) -> int:
         Process exit code: 0 on success, 1 if the path argument doesn't
         exist or argument parsing failed.
     """
-    # On Unix, restore default SIGPIPE handling. By default Python catches
-    # SIGPIPE and turns it into BrokenPipeError; restoring SIG_DFL lets
-    # the process die quietly when piped into something like ``head``.
-    # Windows has no SIGPIPE so we guard with hasattr.
-    if hasattr(signal, "SIGPIPE"):
-        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-
     parser = _build_parser()
     effective_argv = sys.argv[1:] if argv is None else argv
     if not effective_argv:
@@ -1436,7 +1429,7 @@ def _main(argv: list[str] | None = None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    return run_with_update_check("dit-mate", __version__, lambda: _main(argv))
+    return run_gracefully(lambda: run_with_update_check("dit-mate", __version__, lambda: _main(argv)))
 
 
 if __name__ == "__main__":

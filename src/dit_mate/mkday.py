@@ -26,6 +26,7 @@ from pathlib import Path
 
 from dit_mate._internal.config import CONFIG_DIR, bundled_data, load_or_seed_toml
 from dit_mate._internal.openers import maybe_open_config
+from dit_mate._internal.signals import run_gracefully
 from dit_mate._internal.utils import resolve_target_dirs
 from dit_mate.update_checker import run_with_update_check
 
@@ -448,7 +449,7 @@ def _main() -> None:
 
 
 def main() -> None:
-    run_with_update_check("dit-mate", __version__, _main)
+    run_gracefully(lambda: run_with_update_check("dit-mate", __version__, _main))
 
 
 if __name__ == "__main__":
