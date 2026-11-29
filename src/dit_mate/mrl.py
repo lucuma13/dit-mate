@@ -23,11 +23,11 @@ Multi-roll detection
 If you point ``mrl`` at a directory that contains multiple rolls, each roll is
 emitted on its own line with the roll name dimmed in parentheses at the end.
 
-With a single path (or no path, defaulting to cwd), ``mrl`` scans for known
-parent directories (CAMERA, AUDIO, VENICE, 4D, etc.) one or two levels deep. If
-found, it treats their subdirectories as rolls. If not found, the given
-directory itself is the roll. Known siblings (MEZZ, MEZZANINE, and any directory
-containing PROXY or PROXIES) are always excluded from roll discovery.
+With a single path, ``mrl`` scans for known parent directories (CAMERA, AUDIO,
+VENICE, 4D, etc.) one or two levels deep. If found, it treats their
+subdirectories as rolls. If not found, the given directory itself is the roll.
+Known siblings (MEZZ, MEZZANINE, and any directory containing PROXY or PROXIES)
+are always excluded from roll discovery.
 
 With multiple paths, each path is treated as a named roll directly — no
 substructure detection. Pass them in the order you want them reported.
@@ -1476,8 +1476,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "paths",
         nargs="*",
-        default=["."],
-        help="camera roll directories (default: current directory)",
+        help="camera roll directories",
     )
     return parser
 
@@ -1506,8 +1505,8 @@ def _collect_rolls(args: argparse.Namespace) -> list[tuple[str, Path, list[Clip]
             rolls.append((target.name, target, clips, roll_issues))
         return rolls
 
-    # Single-path mode (or bare invocation defaulting to "."):
-    # use _find_roll_dirs to locate rolls via known-parent detection.
+    # Single-path mode: use _find_roll_dirs to locate rolls via known-parent
+    # detection.
     target = Path(args.paths[0]).resolve()
     if not target.is_dir():
         print(f"Error: '{target}' is not a directory.", file=sys.stderr)
@@ -1724,12 +1723,20 @@ def _main(argv: list[str] | None = None) -> int:
         Exit code: ``0`` on full success, ``1`` if any roll had issues (whether
         or not other rolls produced output) or if no media was found at all.
     """
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    effective_argv = sys.argv[1:] if argv is None else argv
+    if not effective_argv:
+        parser.print_help()
+        return 0
+    args = parser.parse_args(argv)
 
     # -O/-E: open presets in the default app or $EDITOR, then exit — these flags
     # short-circuit everything else.
     if maybe_open_config(PRESETS_PATH, open_app=args.open_presets, edit=args.edit_presets, label="presets config file"):
         return 0
+
+    if not args.paths:
+        parser.error("the following arguments are required: paths")
 
     fields = args.field_order or _DEFAULT_FIELDS[:]
 

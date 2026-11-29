@@ -54,7 +54,6 @@ Check the essential metadata of multiple camera rolls:
 
 ```bash
 basicmeta "path/to/rushes/"
-basicmeta									# scans the current directory
 ```
 Make the folder structure for shooting day 1, using the preset "example", on two backup drives:
 ```bash
@@ -67,7 +66,6 @@ Copy the values you need for your Master Rushes Log:
 mrl "path/to/camera/roll"					# copy default values
 mrl "path/to/camera/roll" -cs				# copy only clip count and size (in that order)
 mrl "path/to/rushes/"						# auto-detects multiple rolls
-mrl											# scans the current directory
 ```
 
 Expand roll names from a dictionary:

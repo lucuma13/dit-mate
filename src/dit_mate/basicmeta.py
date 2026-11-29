@@ -14,7 +14,6 @@ Check the essential metadata of multiple camera rolls:
 
 ```
 basicmeta "path/to/rushes/"
-basicmeta                                   # scans the current directory
 ```
 """
 # Copyright (c) 2026 Luis Gómez Gutiérrez. License: MIT.
@@ -1181,7 +1180,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Basic metadata utility for sanity checking original camera files",
     )
     p.set_defaults(field_order=[])
-    p.add_argument("path", nargs="?", default=".", help="file or directory to analyze (default: current dir)")
+    p.add_argument("path", nargs="?", help="file or directory to analyse")
     p.add_argument(
         "-f",
         "--force",
@@ -1374,7 +1373,14 @@ def _main(argv: list[str] | None = None) -> int:
     if hasattr(signal, "SIGPIPE"):
         signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    effective_argv = sys.argv[1:] if argv is None else argv
+    if not effective_argv:
+        parser.print_help()
+        return 0
+    args = parser.parse_args(argv)
+    if args.path is None:
+        parser.error("the following arguments are required: path")
     fields = args.field_order or _DEFAULT_FIELDS[:]
     target = Path(args.path).resolve()
 
