@@ -5,16 +5,14 @@
 cameras in a given shooting day: frame rate, resolution and recorded date. It
 integrates [Media-Info](https://github.com/mediaarea/mediainfo) and
 [ExifTool](https://github.com/exiftool/exiftool) to support all professional
-camera acquisition formats (MXF, MOV, MP4, R3D, and BWF WAV audio), as well as
-some extra video containers (MKV, AVI, M4V, MTS, FLV, WebM).
+camera acquisition formats (MXF, MOV, MP4, R3D, BRAW, and BWF WAV audio), as
+well as some extra video containers (MKV, AVI, M4V, MTS, FLV, WebM).
 
 Examples:
 
 Check the essential metadata of multiple camera rolls:
 
-```
-basicmeta "path/to/rushes/"
-```
+``` basicmeta "path/to/rushes/" ```
 """
 # Copyright (c) 2026 Luis Gómez Gutiérrez. License: MIT.
 
@@ -54,7 +52,7 @@ except importlib.metadata.PackageNotFoundError:  # pragma: no cover
 _MetaRow = tuple[str, str, str, str, str]
 
 #: Extensions that are *always* parsed (genuine camera containers).
-CAMERA_VIDEO_EXTS = {"mxf", "mp4", "mov", "insv"}
+CAMERA_VIDEO_EXTS = {"mxf", "mp4", "mov", "insv", "braw"}
 
 #: Extensions that are only parsed when the user passes ``-f``.
 #: These are common but generic, and seeing them next to camera originals
@@ -910,7 +908,7 @@ def collect_files_by_subdir(
         r3d: list[Path] = []
         wav: list[Path] = []
         for f in sorted(subdir.iterdir()):
-            if not f.is_file():
+            if not f.is_file() or f.name.startswith("._"):
                 continue
             ext = f.suffix.lower().lstrip(".")
             if ext in video_exts:

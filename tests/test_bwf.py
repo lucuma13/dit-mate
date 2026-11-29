@@ -562,3 +562,13 @@ def test_sort_key_matches_the_shape_of_the_mtime_fallback(tmp_path):
     write_wav(embedded, family_uid="UID-1", total_files=1, time_ref=_seconds("02:58:31") * _RATE + 24000)
     keys = mrl._audio_sort_keys([embedded])
     assert keys[embedded] == "2026-07-29T02:58:31.500000"
+
+
+def test_mrl_discovers_braw_clips(tmp_path):
+    (tmp_path / "A001_09081923_C019.braw").write_bytes(b"")
+    (tmp_path / "A001_09081933_C027.BRAW").write_bytes(b"")
+
+    clips, issues = mrl.find_clips(tmp_path)
+    assert issues == []
+    assert [c.name for c in clips] == ["A001_09081923_C019", "A001_09081933_C027"]
+    assert all(c.kind == "video" for c in clips)

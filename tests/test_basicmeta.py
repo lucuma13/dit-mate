@@ -506,3 +506,12 @@ def test_process_batch_skips_batch_sn_when_mediainfo_supplied_serial(tmp_path, m
     assert sn_calls == []
     assert rows[0][1][3] == "70253"
     assert "70253" in rows[0][0]
+
+
+def test_appledouble_sidecars_are_skipped(tmp_path):
+    (tmp_path / "A001_09081923_C019.braw").write_bytes(b"")
+    (tmp_path / "._A001_09081923_C019.braw").write_bytes(b"")
+
+    groups = bm.collect_files_by_subdir(tmp_path, force=False)
+    mi = [p.name for _sub, mi, _r3d, _wav in groups for p in mi]
+    assert mi == ["A001_09081923_C019.braw"]

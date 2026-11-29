@@ -187,7 +187,7 @@ def _rd() -> dict:
 # Professional acquisition formats. .R3D is intentionally absent here - R3D
 # files are inside RDC directories and we surface RDC-as-clip via the discovery
 # layer instead of treating raw R3D files as clips.
-VIDEO_EXTS = {".mxf", ".mov", ".mp4", ".insv"}
+VIDEO_EXTS = {".mxf", ".mov", ".mp4", ".insv", ".braw"}
 
 # RED-specific: directory extension that wraps the R3D chunks of one clip.
 RDC_DIR_EXT = ".rdc"
@@ -298,7 +298,7 @@ class Clip:
     """
     One logical clip on the rushes log.
 
-    A clip is either a single media file (the common case - MXF, MOV, MP4, WAV
+    A clip is either a single media file (the common case - MXF, MOV, MP4, BRAW, WAV
     all map 1:1), a RED ``.RDC`` directory whose ``.R3D`` children are
     sequential chunks of one take, or an iXML file family whose files are stems
     of a single take.
