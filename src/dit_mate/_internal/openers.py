@@ -18,7 +18,7 @@ def maybe_open_config(
     """Handle the -O/-E config-opening flags. Returns True if one fired
     (the caller should return immediately).
 
-    The flags themselves stay declared in each tool's parser — this helper
+    The flags themselves stay declared in each tool's parser - this helper
     only takes the parsed booleans, so each script remains the single,
     complete declaration of its CLI surface.
 
@@ -56,8 +56,8 @@ def open_in_default_app(path: Path, *, label: str) -> None:
         result = subprocess.run(["open", str(path)], capture_output=True, check=False)
         if result.returncode == 0:
             return
-        # No app registered for this type — fall back to TextEdit explicitly.
-        print(f"No app registered — opening {label} with TextEdit")
+        # No app registered for this type - fall back to TextEdit explicitly.
+        print(f"No app registered - opening {label} with TextEdit")
         result = subprocess.run(["open", "-a", "TextEdit", str(path)], capture_output=True, check=False)
         if result.returncode != 0:
             sys.exit(

@@ -3,7 +3,7 @@ Terminal colour / ANSI helpers and the shared palette for the CLIs.
 
 The palette below is the single source of truth for colour codes, so every
 tool renders the same hues. Each module decides *when* to emit them (per
-stream) via ``supports_color`` — keeping the gating local while the values
+stream) via ``supports_color`` - keeping the gating local while the values
 stay consistent.
 """
 
@@ -13,7 +13,7 @@ import re
 from typing import TextIO
 
 # --- Shared palette (raw ANSI codes) ----------------------------------------
-DIM = "\033[38;5;246m"  # grey — de-emphasised text (filenames, courtesy labels)
+DIM = "\033[38;5;246m"  # grey - de-emphasised text (filenames, courtesy labels)
 RED = "\033[0;31m"  # missing / unknown values
 ORANGE = "\033[38;5;208m"  # warnings (VFR / non-standard fps, sub-HD resolution)
 UNDERLINE = "\033[4m"  # column headers
@@ -46,7 +46,7 @@ def enable_ansi_on_windows() -> bool:
         kernel32.SetConsoleMode(h, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
         return True
     except (AttributeError, OSError):
-        # No console attached, missing DLL, etc. — "no colour", not fatal.
+        # No console attached, missing DLL, etc. - "no colour", not fatal.
         return False
 
 

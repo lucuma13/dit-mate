@@ -15,7 +15,7 @@ blocks, in any position, e.g. the 'A001' in
 
 The folder to rename is found by scanning the target directory: a folder matches
 when its name starts with any block of the expanded name. So each row above
-renames a folder called 'A001' — a card volume renamed by hand before offload —
+renames a folder called 'A001' - a card volume renamed by hand before offload -
 and equally one called 'A001C6T4', named by the camera itself, which appends
 characters to the roll number to avoid collisions.
 
@@ -115,7 +115,7 @@ def load_rename_dict() -> list[str]:
         if "\t" in line:
             errors.append(
                 f"  Line {lineno}: expected one column (the expanded name), got a tab: {raw!r}\n"
-                f"           The old 'old<TAB>new' form is gone — keep only the expanded name."
+                f"           The old 'old<TAB>new' form is gone - keep only the expanded name."
             )
             continue
 
@@ -150,7 +150,7 @@ class Outcome:
 
     ``unmatched`` is a folder on disk the dictionary doesn't cover; ``skipped``
     is a dictionary entry with no folder on disk. Both are non-events, but the
-    first is worth printing without -v — it's an un-expanded roll.
+    first is worth printing without -v - it's an un-expanded roll.
     """
 
     renamed: list[str] = field(default_factory=list)
@@ -175,7 +175,7 @@ def roll_blocks(expanded: str) -> list[str]:
     'A001']``. The roll number isn't fixed to a position, so every block is a
     candidate; a name with no underscore is a single block.
 
-    Empty blocks — from a leading, trailing, or doubled underscore — are
+    Empty blocks - from a leading, trailing, or doubled underscore - are
     dropped: ``startswith('')`` is true for every folder, so keeping them
     would match the whole directory.
     """
@@ -189,7 +189,7 @@ def _folder_matches(folder: str, expanded: str) -> bool:
     Cards are offloaded either from a volume renamed by hand (e.g. ``A001``) or
     from one the camera named itself (e.g. ``A001C6T4``). The roll can be any
     block of the expanded name, so the folder matches when it starts with any of
-    them — the prefix test covers both offload styles without knowing how many
+    them - the prefix test covers both offload styles without knowing how many
     characters the camera adds, or which block is the roll.
 
     A folder that spuriously prefixes a non-roll block (a date, the project) is
@@ -204,8 +204,8 @@ def resolve_expansions(directory: Path, expansions: list[str]) -> tuple[list[tup
     Match the directory's folders against the dictionary's expanded names.
 
     Returns the resolved (folder, expanded name) pairs and an Outcome recording
-    everything that resolved to nothing. Ambiguous matches — one folder matching
-    several entries, or several folders matching one entry — are left alone and
+    everything that resolved to nothing. Ambiguous matches - one folder matching
+    several entries, or several folders matching one entry - are left alone and
     reported as errors: which roll is which can't be settled from the folder
     name, and a wrong expansion isn't recoverable from it either.
     """
@@ -256,8 +256,8 @@ def _is_case_only_rename(src_path: Path, dst_path: Path, src_name: str, dst_name
 
     On case-insensitive filesystems (macOS APFS/HFS+ defaults, Windows)
     ``dst_path.exists()`` matches the source itself for a case-only rename like
-    ``roll_a → ROLL_A``. That rename is valid — ``os.rename`` handles it in
-    place — so it must not be reported as a destination collision.
+    ``roll_a → ROLL_A``. That rename is valid - ``os.rename`` handles it in
+    place - so it must not be reported as a destination collision.
     """
     if src_name == dst_name:
         return False
@@ -358,7 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
 def _print_outcome(outcome: Outcome, *, verbose: bool) -> None:
     for line in outcome.renamed:
         print(line)
-    # An unmatched folder is a roll on disk the dictionary doesn't cover — worth
+    # An unmatched folder is a roll on disk the dictionary doesn't cover - worth
     # seeing without -v, unlike the other kinds of skip.
     for line in outcome.unmatched:
         print(line)
@@ -410,7 +410,7 @@ def _main() -> None:
     directories = resolve_target_dirs(args.directories, check_writable=not args.dry_run)
 
     mode_label = "[DRY RUN] " if args.dry_run else ""
-    print(f"\n🎬  xpandroll {mode_label}— {len(expansions)} entries from {TSV_PATH.name}\n")
+    print(f"\n🎬  xpandroll {mode_label}- {len(expansions)} entries from {TSV_PATH.name}\n")
 
     total = Outcome()
 

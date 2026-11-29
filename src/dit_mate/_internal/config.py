@@ -1,4 +1,4 @@
-"""Per-user config paths and TOML preset loading — shared across the CLIs."""
+"""Per-user config paths and TOML preset loading - shared across the CLIs."""
 
 import shutil
 import sys
@@ -12,7 +12,7 @@ CONFIG_DIR = Path(user_config_dir("dit-mate"))
 
 #: Directory of default config files bundled inside the installed package.
 #: ``__file__`` lives in ``dit_mate/_internal/``, so the data dir is two
-#: levels up — computing it here keeps every caller from getting it wrong.
+#: levels up - computing it here keeps every caller from getting it wrong.
 _DATA_DIR = Path(__file__).parent.parent / "data"
 
 

@@ -96,7 +96,7 @@ def load_presets() -> dict:
         errors.extend(_validate_preset(preset_key, cfg))
 
     # A preset key or alias claimed by two presets would make lookups
-    # silently pick one of them — reject the ambiguity instead.
+    # silently pick one of them - reject the ambiguity instead.
     claimed: dict[str, str] = {}
     for preset_key, cfg in data.items():
         aliases = cfg.get("aliases", [])
@@ -191,7 +191,7 @@ def build_day_folder_name(preset_cfg: dict, day: int | None) -> str:
     """Build the day folder name from preset config and day number.
 
     Date tokens can be combined freely inside a single {…} group or kept
-    separate — punctuation between letters is preserved as-is (path
+    separate - punctuation between letters is preserved as-is (path
     separators / and \\ are rejected by main(), the result must be one
     folder name):
 

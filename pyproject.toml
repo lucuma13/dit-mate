@@ -113,9 +113,9 @@ lint.select = [
   "W",    # pycodestyle warnings
 ]
 lint.ignore = [
-  "S603", # `subprocess` call: untrusted input — inputs are fixed tools + user CLI paths
-  "S606", # process without a shell — that's the safe, intended pattern (no shell injection)
-  "S607", # partial executable path — relying on $PATH is by design for a local CLI
+  "S603", # `subprocess` call: untrusted input - inputs are fixed tools + user CLI paths
+  "S606", # process without a shell - that's the safe, intended pattern (no shell injection)
+  "S607", # partial executable path - relying on $PATH is by design for a local CLI
 ]
 lint.per-file-ignores."tests/*" = [
   "ANN",     # annotations on tests add noise without value

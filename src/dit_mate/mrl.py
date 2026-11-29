@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mrl — Master Rushes Log helper for DITs.
+"""mrl - Master Rushes Log helper for DITs.
 
 Scans a camera-roll directory (or several) and emits the values you need to
 paste into a Master Rushes Log: such as first/last clip name, total size in GB,
@@ -15,7 +15,7 @@ Handles the directory layouts that common camera copy tools produce:
 - GoPro:             ``<ROLL>/<CLIPNAME>.MP4`` + ``.LRV`` proxy + ``.WAV``
 - Insta360:          ``<ROLL>/DCIM/Camera01/<CLIPNAME>.insv``
 - Polywavs:          ``<ROLL>/<CLIPNAME>.wav``
-- iXML families:     ``<ROLL>/<TAKE>/<TAKE>_<CHANNEL>.wav`` — the files of one
+- iXML families:     ``<ROLL>/<TAKE>/<TAKE>_<CHANNEL>.wav`` - the files of one
   recording collapse into a single clip.
 
 Multi-roll detection
@@ -29,7 +29,7 @@ subdirectories as rolls. If not found, the given directory itself is the roll.
 Known siblings (MEZZ, MEZZANINE, and any directory containing PROXY or PROXIES)
 are always excluded from roll discovery.
 
-With multiple paths, each path is treated as a named roll directly — no
+With multiple paths, each path is treated as a named roll directly - no
 substructure detection. Pass them in the order you want them reported.
 
 Combined short flags work POSIX-style: ``-flsdc`` is equivalent to ``-f -l -s -d
@@ -182,7 +182,7 @@ def _rd() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Professional acquisition formats. .R3D is intentionally absent here — R3D
+# Professional acquisition formats. .R3D is intentionally absent here - R3D
 # files are inside RDC directories and we surface RDC-as-clip via the discovery
 # layer instead of treating raw R3D files as clips.
 VIDEO_EXTS = {".mxf", ".mov", ".mp4", ".insv"}
@@ -193,13 +193,13 @@ R3D_FILE_EXT = ".r3d"
 
 # RED sidecars that live *inside* an RDC alongside the R3D chunks. We don't
 # count them, but if any of these turn up *outside* an RDC it means a copy or
-# move went wrong — flag for manual review.
+# move went wrong - flag for manual review.
 RED_SIDECAR_EXTS = {".rmd", ".rlx", ".rsx"}
 
 # Insta360 camera.
 # .insv is the primary video clip (lives in DCIM/Camera01/).
 # .lrv is a low-resolution proxy generated alongside every .insv by the
-# camera itself — analogous to GoPro's .LRV proxy files. We recognise the
+# camera itself - analogous to GoPro's .LRV proxy files. We recognise the
 # extension so we can silently ignore these sidecars rather than treating
 # them as extra clips or raising a warning.
 INSV_EXT = ".insv"
@@ -264,7 +264,7 @@ def _session_signature(name: str) -> tuple[str, ...]:
 
 
 # ---------------------------------------------------------------------------
-# Terminal colors (TTY only — disabled when piping to a file)
+# Terminal colors (TTY only - disabled when piping to a file)
 # ---------------------------------------------------------------------------
 
 # Codes come from the shared palette so every tool renders the same hues. stdout
@@ -296,7 +296,7 @@ class Clip:
     """
     One logical clip on the rushes log.
 
-    A clip is either a single media file (the common case — MXF, MOV, MP4, WAV
+    A clip is either a single media file (the common case - MXF, MOV, MP4, WAV
     all map 1:1), a RED ``.RDC`` directory whose ``.R3D`` children are
     sequential chunks of one take, or an iXML file family whose files are stems
     of a single take.
@@ -343,7 +343,7 @@ class Issue:
     Issues are raised during ``find_clips`` for situations where a file is
     "media-shaped" (a known professional format) but appears in a place that
     breaks our usual one-clip-equals-one-file rule. The paradigm case is a stray
-    ``.R3D`` outside any ``.RDC`` directory — it's clip data we can't safely
+    ``.R3D`` outside any ``.RDC`` directory - it's clip data we can't safely
     attribute to any logical clip, so refusing to fabricate numbers is more
     useful than guessing.
 
@@ -428,7 +428,7 @@ def _scan_dir_files(d: Path, filenames: list[str]) -> tuple[list[Clip], list[Iss
     Videos are gathered into a per-directory batch first because GoPro
     chaptering can merge multiple files into one Clip (like RDC dirs merge R3D
     chunks); the batch is handed to ``_build_video_clips_in_dir`` which knows
-    that rule. Audio is batched for the same reason — the files of one iXML
+    that rule. Audio is batched for the same reason - the files of one iXML
     family merge into one Clip. Stray .R3D / RED sidecars (RDC dirs were already
     pruned by the caller) are reported as issues.
     """
@@ -443,7 +443,7 @@ def _scan_dir_files(d: Path, filenames: list[str]) -> tuple[list[Clip], list[Iss
         ext = f.suffix.lower()
         if ext == INSV_LRV_EXT:
             # Insta360 camera-generated low-resolution proxy. Silently
-            # skip — it is a sidecar to the matching .insv clip and should
+            # skip - it is a sidecar to the matching .insv clip and should
             # not be counted as a separate clip or flagged as unexpected.
             continue
         if ext in VIDEO_EXTS:
@@ -452,10 +452,10 @@ def _scan_dir_files(d: Path, filenames: list[str]) -> tuple[list[Clip], list[Iss
             dir_audio.append(f)
         elif ext == R3D_FILE_EXT:
             # RDC dirs were pruned before the file loop, so any .R3D here
-            # is in a non-RDC parent — definitively stray.
+            # is in a non-RDC parent - definitively stray.
             issues.append(Issue(anchor=f, message=f"stray .R3D file outside any .RDC directory: {f}"))
         elif ext in RED_SIDECAR_EXTS:
-            # Same reasoning — RED color sidecars belong inside an RDC.
+            # Same reasoning - RED color sidecars belong inside an RDC.
             issues.append(Issue(anchor=f, message=f"stray RED sidecar ({ext}) outside any .RDC directory: {f}"))
 
     if dir_videos:
@@ -484,7 +484,7 @@ def _family_name(members: list[Path]) -> str:
     Return the clip name for an iXML file family.
 
     The name is derived from the filenames rather than from iXML. FILE_SET
-    carries an optional FAMILY_NAME — but it is deliberately ignored: it is
+    carries an optional FAMILY_NAME - but it is deliberately ignored: it is
     non-unique, largely unused and potentially obscure to the media manager.
 
     Preference order:
@@ -558,7 +558,7 @@ def _build_audio_clips_in_dir(audio_files: list[Path]) -> tuple[list[Clip], list
 
     for members in families.values():
         if len(members) == 1:
-            # A one-file family is just a clip — the reference iXML file is
+            # A one-file family is just a clip - the reference iXML file is
             # exactly this, TOTAL_FILES=1. With nothing to group it against,
             # its own stem is already the best name available.
             f = members[0]
@@ -576,7 +576,7 @@ def _build_audio_clips_in_dir(audio_files: list[Path]) -> tuple[list[Clip], list
                     anchor=ordered[0],
                     message=(
                         f"iXML family '{name}' declares TOTAL_FILES={declared} "
-                        f"but {len(ordered)} files carry its FAMILY_UID — a track "
+                        f"but {len(ordered)} files carry its FAMILY_UID - a track "
                         f"may have been deleted, or the copy may be incomplete: "
                         f"{ordered[0].parent}"
                     ),
@@ -601,7 +601,7 @@ def _parse_gopro_chapter(stem: str) -> tuple[str, str, int, int] | None:
         ``prefix`` is the two-letter encoding prefix (``GH``/``GX``/``GP``),
         ``xxxx`` is the four-character take string (preserved as-is for sort
         stability), ``chapter`` is the int zz, and ``file_no`` is the int xxxx.
-        Returns ``None`` if the stem doesn't match — the caller treats it as a
+        Returns ``None`` if the stem doesn't match - the caller treats it as a
         regular non-chaptered video file.
     """
     m = _GOPRO_CHAPTER_RE.match(stem)
@@ -622,7 +622,7 @@ def _build_video_clips_in_dir(video_files: list[Path]) -> list[Clip]:
 
     Args:
         video_files: list of plain-file video paths in one directory.
-            All files must live in the same directory — chaptering is only ever
+            All files must live in the same directory - chaptering is only ever
             a within-directory concern, never cross-directory.
 
     Returns:
@@ -820,7 +820,7 @@ def _misplaced_roll_warnings(
     Build ``(dir, [warning])`` entries for non-known-parent siblings.
 
     A non-KP directory sitting alongside a known parent is a likely misplaced
-    roll, but only flagged when it actually contains media — empty siblings are
+    roll, but only flagged when it actually contains media - empty siblings are
     ignored silently.
     """
     out: list[tuple[Path, list[str]]] = []
@@ -829,7 +829,7 @@ def _misplaced_roll_warnings(
             continue
         warn = (
             f"⚠️  '{sib.name}' found alongside known-parent "
-            f"'{kp_name}' under '{parent_name}' — "
+            f"'{kp_name}' under '{parent_name}' - "
             f"possible misplaced roll. Including in output."
         )
         out.append((sib, [warn]))
@@ -879,7 +879,7 @@ def _find_roll_dirs(root: Path) -> list[tuple[Path, list[str]]]:
             results.extend((roll_dir, []) for roll_dir in non_kp2)
             continue
 
-        # Level-2 known parents — rolls live under them.
+        # Level-2 known parents - rolls live under them.
         for kp in kp2:
             try:
                 roll_children = sorted(
@@ -923,11 +923,11 @@ def validate_roll(clips: list[Clip]) -> list[Issue]:
 
     1. **Sony dual-wrapper populated.** The card has clips under both
        ``XDROOT/`` (XAVC mode) and ``M4ROOT/`` (XAVC-S mode). One populated and
-       the other empty is fine — some Sony cameras create both directory trees
+       the other empty is fine - some Sony cameras create both directory trees
        by default. Both populated means the card saw two recording modes.
 
     2. **Mixed session signature.** Each video clip name reduces to a session
-       signature (the sequence of letter-runs before the first underscore — see
+       signature (the sequence of letter-runs before the first underscore - see
        ``_session_signature`` for details). All video clips on one roll should
        share the same signature; cameras don't change naming schemes
        mid-session. A mismatch means the card carries content from different
@@ -963,7 +963,7 @@ def validate_roll(clips: list[Clip]) -> list[Issue]:
             Issue(
                 anchor=ex_xd,
                 message=(
-                    f"both XDROOT and M4ROOT populated — card was used in "
+                    f"both XDROOT and M4ROOT populated - card was used in "
                     f"two Sony cameras or two recording modes (XAVC + "
                     f"XAVC-S). Examples: {ex_xd} and {ex_m4}"
                 ),
@@ -999,7 +999,7 @@ def validate_roll(clips: list[Clip]) -> list[Issue]:
             Issue(
                 anchor=anchor,
                 message=(
-                    f"contains clips from multiple recording sessions — "
+                    f"contains clips from multiple recording sessions - "
                     f"different filename signatures detected: {summary}."
                 ),
             )
@@ -1013,7 +1013,7 @@ def validate_roll(clips: list[Clip]) -> list[Issue]:
 # ---------------------------------------------------------------------------
 
 #: Concurrent ffprobe subprocesses. Each probe is header-read + exit, so the
-#: bottleneck is process startup and volume latency, not CPU — a small pool
+#: bottleneck is process startup and volume latency, not CPU - a small pool
 #: gives most of the win without hammering slow external drives.
 _FFPROBE_WORKERS = 8
 
@@ -1050,12 +1050,12 @@ def audio_creation_times(wavs: list[Path]) -> dict[Path, str]:
     """
     Return ``{path: sortable_timestamp}`` for each WAV, via ffprobe.
 
-    The fallback path for WAVs whose ``bext`` chunk we couldn't read natively —
+    The fallback path for WAVs whose ``bext`` chunk we couldn't read natively -
     a stripped or non-BWF WAV, or a file whose header is damaged. ffprobe reads
     tags the RIFF walk can't, such as ``creation_time`` on RF64 remuxes.
 
     ffprobe cannot batch multiple files into one JSON document, so one
-    subprocess is spawned per file — in parallel (see ``_FFPROBE_WORKERS``),
+    subprocess is spawned per file - in parallel (see ``_FFPROBE_WORKERS``),
     since the work is all subprocess wait time. Probes BWF/iXML tags stored in
     the WAV format container: ``creation_time``, ``origination_date`` +
     ``origination_time``, ``date``. The first usable value wins. Missing or
@@ -1081,7 +1081,7 @@ def audio_creation_times(wavs: list[Path]) -> dict[Path, str]:
             return ""
         try:
             tags = json.loads(raw).get("format", {}).get("tags", {})
-            # Normalise key case — ffprobe lowercases tag names.
+            # Normalise key case - ffprobe lowercases tag names.
             tags = {k.lower(): v for k, v in tags.items()}
         except (json.JSONDecodeError, AttributeError):
             return ""
@@ -1108,7 +1108,7 @@ def _sort_key_for_audio(path: Path, embedded_ts: str) -> str:
 
     Embedded timestamps are recorder-written and survive copies between
     drives. We prefer them. The mtime fallback uses microsecond precision so
-    files written within the same second still sort by recording order —
+    files written within the same second still sort by recording order -
     matching the precision ``_audio_sort_keys`` gets from a recorder that
     writes a sample-accurate time of day.
     """
@@ -1125,7 +1125,7 @@ def _audio_sort_keys(paths: list[Path]) -> dict[Path, str]:
     """
     Return ``{path: sort_key}`` for audio files, in recording order.
 
-    Timestamps come from the header read natively — the same pass that reads
+    Timestamps come from the header read natively - the same pass that reads
     FILE_SET for family grouping, so a WAV missing a ``bext`` chunk but carrying
     iXML is still served without a subprocess. Only files that yielded no
     timestamp at all fall through to ``audio_creation_times``, which spawns an
@@ -1171,11 +1171,11 @@ def first_last_clips(clips: list[Clip]) -> tuple[str, str]:
 
     Rules:
       - If any video clips are present, only video clips are considered
-        for endpoints — sorted by filesystem creation time (st_birthtime
+        for endpoints - sorted by filesystem creation time (st_birthtime
         on macOS, mtime fallback; see ``_video_ctime``). This avoids a
         sidecar WAV becoming a misleading "last clip". Caveat: creation
         times only reflect recording order if the copy tool preserved
-        them — clip names, being sequential, may disagree after a lossy
+        them - clip names, being sequential, may disagree after a lossy
         offload.
       - For audio-only rolls of WAV files, sort by the recorder's own ``bext``
         date and time because alphabetical order can lie. An iXML family is one
@@ -1203,7 +1203,7 @@ def first_last_clips(clips: list[Clip]) -> tuple[str, str]:
             """Filesystem creation date for sorting video clips.
 
             Uses st_birthtime (macOS), st_ctime (Windows), or
-            st_mtime (Linux/other) — whichever is available. Falls
+            st_mtime (Linux/other) - whichever is available. Falls
             back to 0.0 so unreadable files sort to the front rather
             than crashing. For RDC clips, uses the first R3D chunk.
             """
@@ -1246,7 +1246,7 @@ def total_size_gb(clips: list[Clip], roll_root: Path | None = None) -> float:
     Return the roll size in GB (macOS/Linux) or GiB (Windows).
 
     When ``roll_root`` is provided, walks the entire directory tree so
-    the result matches what Finder/Explorer reports — sidecar files
+    the result matches what Finder/Explorer reports - sidecar files
     (.XML, .BIM, .SMI, .cube, .mhl, etc.) are included. Falls back to
     summing only the media files in ``clips`` when no root is given.
     """
@@ -1283,12 +1283,12 @@ def total_duration_seconds(clips: list[Clip]) -> tuple[float, list[Path]]:
     Aggregate video duration across all clips via ffprobe.
 
     Audio clips contribute zero (the rushes log doesn't track duration
-    for sound rolls). Video file paths are flattened across all clips —
+    for sound rolls). Video file paths are flattened across all clips -
     including every R3D chunk inside RDCs.
 
     One ffprobe subprocess is spawned per file using ``-show_entries
     format=duration``, which reads only the container header and exits
-    immediately — fast even on large files over slow external volumes.
+    immediately - fast even on large files over slow external volumes.
     Files are probed in parallel (see ``_FFPROBE_WORKERS``); the work is
     all subprocess wait time. The concat-demuxer batching approach was
     tried previously but proved unreliable: ffprobe treats the manifest
@@ -1362,7 +1362,7 @@ def render_roll(clips: list[Clip], fields: list[str], roll_root: Path | None = N
     ``"roll"`` is handled by the caller since it comes from the roll name.
     ``roll_root`` is the directory to walk for size (matches Finder/Explorer).
     """
-    # Compute lazily — only what's needed.
+    # Compute lazily - only what's needed.
     _first_last: tuple[str, str] | None = None
 
     def get_first_last() -> tuple[str, str]:
@@ -1385,7 +1385,7 @@ def render_roll(clips: list[Clip], fields: list[str], roll_root: Path | None = N
                 _unknown = True
                 print(
                     f"Warning: ffprobe read no duration for {len(failed)}/{n_video} "
-                    f"video files (first: {failed[0].name}) — duration unavailable.",
+                    f"video files (first: {failed[0].name}) - duration unavailable.",
                     file=sys.stderr,
                 )
         if not _any_video:
@@ -1492,7 +1492,7 @@ def _collect_rolls(args: argparse.Namespace) -> list[tuple[str, Path, list[Clip]
     """
     rolls: list[tuple[str, Path, list[Clip], list[Issue]]] = []
     if len(args.paths) > 1:
-        # Multi-path mode: each argument is a named roll directly — no
+        # Multi-path mode: each argument is a named roll directly - no
         # grouping algorithm, insertion order preserved. We trust the names
         # but still validate contents for mixed-session or other issues.
         for raw_path in args.paths:
@@ -1537,7 +1537,7 @@ def _report_broken_rolls(rolls: list[tuple[str, Path, list[Clip], list[Issue]]],
             print(file=sys.stderr)  # blank line between broken-roll blocks
         had_issues = True
         for issue in issues:
-            print(f"Warning: roll '{name}' — {issue.message}", file=sys.stderr)
+            print(f"Warning: roll '{name}' - {issue.message}", file=sys.stderr)
         if not force:
             print(file=sys.stderr)
             print(
@@ -1586,7 +1586,7 @@ def _pad_row(cells: list[str], widths: list[int], *, pad_last: bool = False) -> 
     """
     Space-pad each cell to its column width, join with a single tab.
 
-    The last cell is only padded when ``pad_last=True`` — i.e. when a
+    The last cell is only padded when ``pad_last=True`` - i.e. when a
     courtesy roll label follows and needs to land in an aligned column.
     ``cells`` and ``widths`` must be the same length; a mismatch is a bug
     but we handle it gracefully rather than crashing.
@@ -1605,7 +1605,7 @@ def _clipboard_tsv(rows: list[tuple[str, list[str]]]) -> str:
     """
     Build strict TSV for clipboard: no padding, no header.
 
-    Cells come from ``_raw_row`` which only includes requested fields —
+    Cells come from ``_raw_row`` which only includes requested fields -
     roll is present iff ``-r`` was given. No courtesy labels, no trailing
     spaces, one row per line.
     """
@@ -1618,7 +1618,7 @@ def _copy_to_clipboard(text: str) -> None:
 
     Tries pyperclip first (handles macOS, Windows, Linux X11/Wayland, WSL).
     Falls back to direct subprocess calls (pbcopy / clip / xclip) if pyperclip
-    raises — e.g. no clipboard mechanism available on a headless Linux box.
+    raises - e.g. no clipboard mechanism available on a headless Linux box.
     """
     try:
         pyperclip.copy(text)
@@ -1673,7 +1673,7 @@ def _render_rolls(
                 col_widths[i] = max(col_widths[i], len(cell))
 
     if multi:
-        # Header to stderr — purely visual, never captured by pipes.
+        # Header to stderr - purely visual, never captured by pipes.
         print(_format_header_line(header_labels, col_widths), file=sys.stderr)
         for name, cells in all_rows:
             if want_roll:
@@ -1730,7 +1730,7 @@ def _main(argv: list[str] | None = None) -> int:
         return 0
     args = parser.parse_args(argv)
 
-    # -O/-E: open presets in the default app or $EDITOR, then exit — these flags
+    # -O/-E: open presets in the default app or $EDITOR, then exit - these flags
     # short-circuit everything else.
     if maybe_open_config(PRESETS_PATH, open_app=args.open_presets, edit=args.edit_presets, label="presets config file"):
         return 0

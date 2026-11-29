@@ -1,4 +1,4 @@
-# mkday_presets.toml — preset definitions for mkday (part of dit-suite)
+# mkday_presets.toml - preset definitions for mkday (part of dit-suite)
 #
 # Add as many presets as you need by editing or duplicating the example
 # provided below. Each preset is a TOML table with the following keys:

@@ -141,7 +141,7 @@ def test_rows_stream_before_output_is_exhausted(monkeypatch):
     p, row = next(gen)
     assert p.name == "A.R3D"
     assert row[0] == "24"
-    # A's row arrived after reading only up to B's header — B's tag lines
+    # A's row arrived after reading only up to B's header - B's tag lines
     # were not consumed from the pipe yet.
     assert consumed == lines[:3]
     assert [pp.name for pp, _ in gen] == ["B.R3D"]
@@ -414,7 +414,7 @@ def test_stream_child_is_terminated_when_consumer_stops(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# collect_files_by_subdir — RDC handling
+# collect_files_by_subdir - RDC handling
 # ---------------------------------------------------------------------------
 
 
@@ -423,7 +423,7 @@ def test_wav_inside_rdc_is_skipped(tmp_path):
     rdc = tmp_path / "A016_C024.RDC"
     rdc.mkdir()
     (rdc / "A016_C024_001.R3D").write_bytes(b"")
-    (rdc / "A016_C024.wav").write_bytes(b"")  # clip audio reference — skip
+    (rdc / "A016_C024.wav").write_bytes(b"")  # clip audio reference - skip
 
     groups = bm.collect_files_by_subdir(tmp_path, force=False)
     r3d = [p.name for _sub, _mi, r3d, _wav in groups for p in r3d]

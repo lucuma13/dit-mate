@@ -1,8 +1,8 @@
 """
 Tests for the native BWF header reader and iXML file-family grouping.
 
-These build real RIFF byte layouts — ``fmt``/``bext``/``iXML`` chunks in the
-order real files put them — and run the real parser and the real ``mrl`` clip
+These build real RIFF byte layouts - ``fmt``/``bext``/``iXML`` chunks in the
+order real files put them - and run the real parser and the real ``mrl`` clip
 discovery over them. No sample files or external tools are involved.
 """
 
@@ -58,7 +58,7 @@ def _bext(
     return bytes(body[:length])
 
 
-def _ixml(  # noqa: PLR0913 — mirrors the optional blocks a recorder may write
+def _ixml(  # noqa: PLR0913 - mirrors the optional blocks a recorder may write
     family_uid: str,
     total_files: int,
     file_set_index: str,
@@ -71,7 +71,7 @@ def _ixml(  # noqa: PLR0913 — mirrors the optional blocks a recorder may write
     Build an iXML body carrying a FILE_SET block, padded like a real one.
 
     FAMILY_NAME is included so the tests pin that it is stepped past
-    untouched — mrl names families from their filenames. The ``<BEXT>`` and
+    untouched - mrl names families from their filenames. The ``<BEXT>`` and
     ``<SPEED>`` blocks are optional exactly as they are in the wild.
     """
     blocks = ""
@@ -106,7 +106,7 @@ def _fmt(channels: int) -> bytes:
     return struct.pack("<HHIIHH", 1, channels, _RATE, byte_rate, channels * 3, 24)
 
 
-def write_wav(  # noqa: PLR0913 — a fixture builder needs a knob per header field
+def write_wav(  # noqa: PLR0913 - a fixture builder needs a knob per header field
     path,
     *,
     channels: int = 1,
@@ -300,7 +300,7 @@ def test_bext_too_short_for_a_time_reference_still_yields_date_and_time(tmp_path
 
 def test_unknown_sample_rate_makes_the_sample_count_unusable(tmp_path):
     # Without fmt there is nothing to divide the count by, so no fraction can
-    # be derived — but the second-resolution clock is untouched.
+    # be derived - but the second-resolution clock is untouched.
     f = tmp_path / "nofmt.wav"
     write_wav(f, chunk_order=("bext", "iXML", "data"))
     header = bwf.read_header(f)
@@ -341,8 +341,8 @@ def test_ixml_speed_supplies_the_fraction_when_bext_is_gone(tmp_path):
 
 
 def test_ixml_speed_is_counted_in_its_own_declared_rate(tmp_path):
-    # TIMESTAMP_SAMPLE_RATE need not be the file's rate — pull-down separates
-    # them — so the count has to be divided by the rate iXML declared.
+    # TIMESTAMP_SAMPLE_RATE need not be the file's rate - pull-down separates
+    # them - so the count has to be divided by the rate iXML declared.
     f = tmp_path / "pulldown.wav"
     write_wav(
         f,

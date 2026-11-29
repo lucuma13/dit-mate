@@ -15,7 +15,7 @@ class FieldOrderAction(argparse.Action):
     appear on the command line. Recording that order inside the argparse
     action (rather than re-scanning raw argv) means prefix abbreviations
     (``--res``), combined short flags (``-flsdc``), and every registered
-    spelling of a flag are all handled by argparse itself — the action fires
+    spelling of a flag are all handled by argparse itself - the action fires
     once per occurrence, whatever the spelling.
 
     Usage::

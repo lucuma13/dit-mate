@@ -10,7 +10,7 @@ import os
 import subprocess
 from collections.abc import Generator
 
-# On Windows, child processes default to opening their own console window —
+# On Windows, child processes default to opening their own console window -
 # annoying for a CLI tool. CREATE_NO_WINDOW (0x08000000) suppresses that without
 # affecting stdout/stderr capture. 0 is an inert no-op on POSIX, so invoke() can
 # pass it unconditionally instead of splatting a platform-dependent dict.

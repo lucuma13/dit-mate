@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""basicmeta — basic metadata utility for sanity-checking original camera files.
+"""basicmeta - basic metadata utility for sanity-checking original camera files.
 
 `basicmeta` lists the essential metadata that needs to be consistent across all
 cameras in a given shooting day: frame rate, resolution and recorded date. It
@@ -63,7 +63,7 @@ CAMERA_VIDEO_EXTS = {"mxf", "mp4", "mov", "insv"}
 #: skip them silently; ``-f`` opts in.
 OTHER_VIDEO_EXTS = {"mkv", "avi", "m4v", "mts", "flv", "webm"}
 
-#: Union of both video buckets — handled by ``mediainfo`` either way.
+#: Union of both video buckets - handled by ``mediainfo`` either way.
 MEDIAINFO_EXTS = CAMERA_VIDEO_EXTS | OTHER_VIDEO_EXTS
 
 #: RED clip directory suffix. A ``.RDC`` sometimes bundles a clip's R3D chunks
@@ -114,14 +114,14 @@ KNOWN_FPS = {
 _COL_DATE = 25
 _COL_FILE = 37  # col of "(" in "  (filename)"
 
-#: Visible (ANSI-stripped) string length — colour codes take no screen space.
+#: Visible (ANSI-stripped) string length - colour codes take no screen space.
 _vis = term.visible_len
 
 
 def _distribute_hyphens(total: int, n_gaps: int) -> list[int]:
     """Split *total* hyphens evenly across *n_gaps* separators.
 
-    Any remainder is given to the leftmost gap. No taper is applied —
+    Any remainder is given to the leftmost gap. No taper is applied -
     separators are as equal as possible, matching the expected output style
     where both gaps get the same number of hyphens when total is even.
     """
@@ -152,7 +152,7 @@ def _res_is_low(res_raw: str) -> bool:
 # ---------------------------------------------------------------------------
 
 #: Matches the leading ``YYYY-MM-DD`` or ``YYYY:MM:DD`` of a date string.
-#: Both separators appear in the wild — exiftool emits ``:`` while
+#: Both separators appear in the wild - exiftool emits ``:`` while
 #: mediainfo emits ``-``.
 EXIF_DATE_RE = re.compile(r"^(\d{4})[:-](\d{2})[:-](\d{2})")
 
@@ -190,7 +190,7 @@ def _norm_fps(s: str) -> str:
         f = float(s)
         return f"{f:.3f}".rstrip("0").rstrip(".")
     except ValueError:
-        # Non-numeric values (rare — usually a sentinel like "VFR")
+        # Non-numeric values (rare - usually a sentinel like "VFR")
         # pass through, with the same .000 trimming applied textually.
         return s.removesuffix(".000")
 
@@ -201,7 +201,7 @@ def _norm_date_iso(s: str) -> str:
     Accepts both ``YYYY-MM-DD...`` and ``YYYY:MM:DD...`` forms (mediainfo
     uses the former, exiftool the latter). Strips off any trailing time
     portion. Crucially, **rejects all-zero dates** like ``0000-00-00`` or
-    ``0-00-00`` which some MXF files carry as a "no data" placeholder —
+    ``0-00-00`` which some MXF files carry as a "no data" placeholder -
     the original Bash version displayed those as if they were real dates.
 
     Args:
@@ -235,7 +235,7 @@ def batch_mediainfo(paths: list[Path]) -> dict[Path, _MetaRow]:
     This is the function that powers the rewrite's headline performance
     win. Instead of invoking mediainfo per file (the original behavior),
     we pass *all* the paths in a single command and let mediainfo emit a
-    JSON array — one entry per input — that we then parse in Python.
+    JSON array - one entry per input - that we then parse in Python.
 
     The fields we extract:
 
@@ -250,7 +250,7 @@ def batch_mediainfo(paths: list[Path]) -> dict[Path, _MetaRow]:
 
     Returns:
         A dict mapping each input path to a ``_MetaRow`` 5-tuple
-        ``(fps, res, date, sn, name)`` — all plain strings for the caller
+        ``(fps, res, date, sn, name)`` - all plain strings for the caller
         to render with the active field list (``sn`` is always ``""``
         here; mediainfo doesn't report serial numbers).
     """
@@ -271,7 +271,7 @@ def batch_mediainfo(paths: list[Path]) -> dict[Path, _MetaRow]:
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError:
-        # Malformed output — treat as if the call failed.
+        # Malformed output - treat as if the call failed.
         for p in paths:
             results[p] = ("", "", "", "", p.name)
         return results
@@ -307,7 +307,7 @@ def batch_mediainfo(paths: list[Path]) -> dict[Path, _MetaRow]:
         vid = next((t for t in tracks if t.get("@type") == "Video"), {})
 
         fps_raw = _norm_fps(gen.get("FrameRate", ""))
-        # Use ONLY Encoded_Date — never File_Modified_Date, which is just
+        # Use ONLY Encoded_Date - never File_Modified_Date, which is just
         # the filesystem mtime and has nothing to do with the recording.
         date = _norm_date_iso(gen.get("Encoded_Date", ""))
 
@@ -320,10 +320,10 @@ def batch_mediainfo(paths: list[Path]) -> dict[Path, _MetaRow]:
         res = f"{w} x {h}" if (w and h) else ""
 
         # FileNameExtension is the bare filename (e.g. "clip_001.mov"), not
-        # just the extension — confusing but matches the original tool.
+        # just the extension - confusing but matches the original tool.
         ext_name = gen.get("FileNameExtension") or p.name
 
-        # Plain strings only — colour is applied at render time by
+        # Plain strings only - colour is applied at render time by
         # _build_field_cells, and the consistency summary compares these
         # values across handlers.
         results[p] = (fps_raw, res, date, "", ext_name or p.name)
@@ -424,7 +424,7 @@ def _render_line(vals: _FieldValues, name: str, fields: list[str], *, audio: boo
         h = _distribute_hyphens(total_hyphens, n_gaps)
         seps = [" " + "-" * hi + " " for hi in h]
     elif n_gaps > 0:
-        # Values too wide to fit anchor — use 2 spaces, let date shift right.
+        # Values too wide to fit anchor - use 2 spaces, let date shift right.
         seps = ["  "] * n_gaps
     else:
         seps = []
@@ -437,7 +437,7 @@ def _render_line(vals: _FieldValues, name: str, fields: list[str], *, audio: boo
         result += coloured[i][0]
 
     # Append any fields that come after the anchor (e.g. sn after date)
-    # with simple two-space separators — these are rare/unanchored.
+    # with simple two-space separators - these are rare/unanchored.
     for i in range(anchor_idx + 1, n):
         result += "  " + coloured[i][0]
 
@@ -468,7 +468,7 @@ def _stream_exiftool_records(cmd: list[str]) -> Iterator[dict[str, str]]:
     through the rest of its argument list. The header path is stashed under the
     synthetic key ``"_file"`` so the caller can map records back to inputs.
 
-    For a *single* file no header is emitted — the output is just the bare
+    For a *single* file no header is emitted - the output is just the bare
     key/value lines, yielded as one ``"_file"``-less record at EOF.
 
     Args:
@@ -486,7 +486,7 @@ def _stream_exiftool_records(cmd: list[str]) -> Iterator[dict[str, str]]:
             if cur:
                 yield cur
             # exiftool sometimes adds a trailing colon to the path on this
-            # line — strip generously.
+            # line - strip generously.
             cur = {"_file": line[len("======== ") :].strip().rstrip(":")}
         elif ":" in line:
             # exiftool with -s2 emits "Tag: value" lines (no padding).
@@ -510,7 +510,7 @@ def _stream_exiftool_rows(
 
     All paths go into a single exiftool invocation (one Perl cold-start ~200
     ms), but each file's row is yielded as soon as its output block completes
-    rather than after the whole batch finishes — so the user sees results
+    rather than after the whole batch finishes - so the user sees results
     trickle in while exiftool is still working.
 
     exiftool processes its argument list in order, so rows come out in input
@@ -544,7 +544,7 @@ def _stream_exiftool_rows(
         i = pos.get(os.path.normpath(f))
         if i is None or i < idx:
             continue
-        # Inputs before this one produced no record — emit placeholders.
+        # Inputs before this one produced no record - emit placeholders.
         while idx < i:
             yield paths[idx], build_row({}, paths[idx])
             idx += 1
@@ -595,8 +595,8 @@ def _redline_meta(path: Path) -> dict[str, str]:
     Occasionally, exiftool may not read the full metadata of newer RED cameras.
     It that's the case, ``REDline`` reads RED's own format natively and fills
     those gaps. It is an optional dependency only available on macOS and
-    Windows: when the binary is absent — or the path isn't a real file (unit
-    tests use synthetic paths) — this returns ``{}`` and the caller keeps
+    Windows: when the binary is absent - or the path isn't a real file (unit
+    tests use synthetic paths) - this returns ``{}`` and the caller keeps
     exiftool's result unchanged.
 
     ``--printMeta`` emits one ``Key:\\tValue`` line per field; we split on the
@@ -632,12 +632,12 @@ def _fill_r3d_from_redline(row: _MetaRow, path: Path) -> _MetaRow:
     """
     Backfill an R3D row's Unknown fields from REDline.
 
-    Only fields exiftool left empty are touched — a field exiftool did read
+    Only fields exiftool left empty are touched - a field exiftool did read
     always wins, so the common path is untouched.
     """
     fps, res, date, sn, name = row
     if fps and res and date:
-        return row  # exiftool read the directory — serial came with it; skip REDline
+        return row  # exiftool read the directory - serial came with it; skip REDline
     meta = _redline_meta(path)
     if not meta:
         return row
@@ -673,7 +673,7 @@ def stream_r3d(paths: list[Path]) -> Generator[tuple[Path, _MetaRow], None, None
 
     When exiftool can't read a clip's metadata directory (newer RED cameras it
     doesn't yet recognise), any resulting Unknown fps/date/resolution is
-    backfilled from ``REDline`` SDK if it's installed — see
+    backfilled from ``REDline`` SDK if it's installed - see
     ``_fill_r3d_from_redline``. REDline is only consulted for files with a gap,
     so supported cameras pay nothing.
 
@@ -681,7 +681,7 @@ def stream_r3d(paths: list[Path]) -> Generator[tuple[Path, _MetaRow], None, None
         paths: R3D files to analyze. May be empty.
 
     Yields:
-        ``(path, row)`` pairs in input order — a ``_MetaRow`` 5-tuple ``(fps,
+        ``(path, row)`` pairs in input order - a ``_MetaRow`` 5-tuple ``(fps,
         res, date, sn, name)`` for rendering and consistency checking.
     """
     for path, row in _stream_exiftool_rows(paths, _R3D_ARGS, _r3d_row):
@@ -762,7 +762,7 @@ def stream_wav(paths: list[Path]) -> Iterator[tuple[Path, _MetaRow]]:
     """
     Process all WAV files in a single exiftool call, streaming rows.
 
-    Production audio WAVs (BWF — Broadcast Wave Format) carry timecode and date
+    Production audio WAVs (BWF - Broadcast Wave Format) carry timecode and date
     info in iXML or BEXT chunks. Different recorders write the same logical
     fields under different tags, so we probe several aliases for both the frame
     rate (timecode rate) and the date, taking the first one that has a usable
@@ -772,7 +772,7 @@ def stream_wav(paths: list[Path]) -> Iterator[tuple[Path, _MetaRow]]:
         paths: WAV files to analyze. May be empty.
 
     Yields:
-        ``(path, row)`` pairs in input order — a ``_MetaRow`` 5-tuple ``(fps,
+        ``(path, row)`` pairs in input order - a ``_MetaRow`` 5-tuple ``(fps,
         "Audio", date, "", name)`` for rendering and consistency checking.
     """
     return _stream_exiftool_rows(paths, _WAV_ARGS, _wav_row)
@@ -829,7 +829,7 @@ def batch_sn(paths: list[Path]) -> dict[Path, str]:
             entries = json.loads(out)
         except json.JSONDecodeError:
             entries = []
-        # exiftool always includes "SourceFile" in -json output — use it
+        # exiftool always includes "SourceFile" in -json output - use it
         # to key records back to our input paths.
         by_path: dict[str, dict] = {os.path.normpath(e["SourceFile"]): e for e in entries if "SourceFile" in e}
         for p in paths:
@@ -847,7 +847,7 @@ def batch_sn(paths: list[Path]) -> dict[Path, str]:
     for p in paths:
         result.setdefault(p, "")
 
-    # ARRI MXFs carry no serial tag exiftool can read — backfill those via
+    # ARRI MXFs carry no serial tag exiftool can read - backfill those via
     # art-cmd (ARRI's SDK tool). Only touches ARRI MXFs left blank above.
     _backfill_arri_serials(result, paths)
     return result
@@ -858,7 +858,7 @@ def batch_sn(paths: list[Path]) -> dict[Path, str]:
 # ---------------------------------------------------------------------------
 
 #: Video codec names (mediainfo's Video ``Format``) that are ARRI-proprietary.
-#: Used to flag ARRI MXFs whose General ``CompanyName`` isn't "ARRI" — notably
+#: Used to flag ARRI MXFs whose General ``CompanyName`` isn't "ARRI" - notably
 #: HDE clips, which Codex re-wraps so their company field reads "X2X".
 _ARRI_VIDEO_FORMATS = ("ARRIRAW", "ARRICORE")
 
@@ -871,7 +871,7 @@ def _arri_mxf_paths(paths: list[Path]) -> list[Path]:
     lives in an embedded JSON metadata block), so it's read separately via
     ``art-cmd`` for ARRI clips. A file is ARRI when mediainfo's General
     ``CompanyName`` is "ARRI" (covers ARRIRAW/ProRes/ARRICORE) or its video
-    codec is an ARRI format (``_ARRI_VIDEO_FORMATS``) — the latter catching HDE
+    codec is an ARRI format (``_ARRI_VIDEO_FORMATS``) - the latter catching HDE
     clips whose Codex re-wrap reports company "X2X".
 
     One batched mediainfo call covers every candidate; unparsable output just
@@ -883,7 +883,7 @@ def _arri_mxf_paths(paths: list[Path]) -> list[Path]:
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError:
-        # Covers both empty output and malformed JSON — json.loads("") raises.
+        # Covers both empty output and malformed JSON - json.loads("") raises.
         return []
     entries = parsed if isinstance(parsed, list) else [parsed]
 
@@ -938,8 +938,8 @@ def _art_cmd_serial(path: Path) -> str:
 
     ``art-cmd export`` writes a metadata JSON (it has no stdout mode), so we
     point it at a throwaway temp file and parse ``cameraSerialNumber`` out.
-    Optional dependency: when ``art-cmd`` is absent — or the path isn't a real
-    file (unit tests use synthetic paths) — this returns ``""`` and the caller
+    Optional dependency: when ``art-cmd`` is absent - or the path isn't a real
+    file (unit tests use synthetic paths) - this returns ``""`` and the caller
     leaves the serial Unknown. art-cmd self-rejects non-ARRI containers, so a
     stray call can never produce a wrong serial.
     """
@@ -962,7 +962,7 @@ def _backfill_arri_serials(result: dict[Path, str], paths: list[Path]) -> None:
     Fill in ARRI MXF serials exiftool couldn't read, via ``art-cmd``.
 
     Mutates *result* in place. Only MXFs exiftool left blank are considered,
-    and only those mediainfo confirms are ARRI are probed — so the slow
+    and only those mediainfo confirms are ARRI are probed - so the slow
     art-cmd call is confined to clips that both need it and can benefit. Skips
     entirely (no mediainfo probe) when art-cmd isn't installed.
     """
@@ -995,12 +995,12 @@ def collect_files_by_subdir(
         force: when True, MKV/AVI/M4V/MTS/FLV/WebM files are added to
             the mediainfo bucket. When False they are silently skipped.
 
-    WAV files found inside a RED ``.RDC`` clip directory are skipped — they
+    WAV files found inside a RED ``.RDC`` clip directory are skipped - they
     are the clip's audio reference, not standalone location-sound takes.
 
     Returns:
         A list of 4-tuples ``(subdir, mi_files, r3d_files, wav_files)``
-        — one per subdirectory that contained at least one recognised file.
+        - one per subdirectory that contained at least one recognised file.
         Each inner list is alphabetically sorted.
     """
     subdirs: list[Path] = []
@@ -1013,7 +1013,7 @@ def collect_files_by_subdir(
     result: list[tuple[Path, list[Path], list[Path], list[Path]]] = []
     for subdir in subdirs:
         # A ``.wav`` inside a RED ``.RDC`` clip is the clip's audio reference,
-        # not a standalone take — skip it so it isn't listed on its own.
+        # not a standalone take - skip it so it isn't listed on its own.
         in_rdc = any(p.suffix.lower() == RDC_DIR_EXT for p in (subdir, *subdir.parents))
         mi: list[Path] = []
         r3d: list[Path] = []
@@ -1040,7 +1040,7 @@ def _batch_groups(
     """Merge lone-clip subdirectories into combined batches per file type.
 
     Some cameras (e.g. ARRI) nest each clip in its own subdirectory, which
-    would otherwise cause one subprocess invocation per clip — defeating the
+    would otherwise cause one subprocess invocation per clip - defeating the
     batching optimisation entirely. This function collapses runs of
     single-clip subdirectories into one batch per file type, so even deeply
     nested structures pay at most one cold-start per file type per run.
@@ -1060,7 +1060,7 @@ def _batch_groups(
 
     Returns:
         A flat list of ``(mi_files, r3d_files, wav_files)`` batches ready
-        for dispatch. The three lists within each batch are homogeneous —
+        for dispatch. The three lists within each batch are homogeneous -
         no cross-type mixing.
     """
     buf_mi: list[Path] = []
@@ -1079,7 +1079,7 @@ def _batch_groups(
         buf_mi.extend(mi)
         buf_r3d.extend(r3d)
         buf_wav.extend(wav)
-        # Flush when any type has more than one clip from this subdir —
+        # Flush when any type has more than one clip from this subdir -
         # that's a normal (non-lone-clip) subdir, dispatch immediately.
         if len(mi) > 1 or len(r3d) > 1 or len(wav) > 1:
             _flush()
@@ -1141,7 +1141,7 @@ def _print_install_help(missing: list[str]) -> None:
         print("Install via winget:", file=sys.stderr)
         print(f"  winget install {' '.join(missing)}", file=sys.stderr)
     else:
-        # Entirely unsupported platform — point at the download pages.
+        # Entirely unsupported platform - point at the download pages.
         _print_download_links(missing)
 
 
@@ -1162,7 +1162,7 @@ def _check_dependencies() -> None:
 # ---------------------------------------------------------------------------
 
 
-# "sn" is intentionally excluded from the default set — it triggers an extra
+# "sn" is intentionally excluded from the default set - it triggers an extra
 # exiftool call and must only run when explicitly requested.
 _DEFAULT_FIELDS = ["fps", "resolution", "date"]
 _FIELD_LABELS = {
@@ -1342,7 +1342,7 @@ def _emit_groups(
 
     Files are batched by ``_batch_groups``, which merges lone-clip subdirs and
     adjacent file arguments so cameras nesting one clip per folder don't pay a
-    cold-start per clip. Lines print progressively — exiftool-handled files
+    cold-start per clip. Lines print progressively - exiftool-handled files
     (R3D, WAV) stream out one by one within each batch; mediainfo-handled files
     land per batch.
     """
@@ -1394,7 +1394,7 @@ def _main(argv: list[str] | None = None) -> int:
 
     Args:
         argv: argument list excluding the program name. ``None`` (the
-            default) means use ``sys.argv[1:]`` — the normal case.
+            default) means use ``sys.argv[1:]`` - the normal case.
             Passing an explicit list is useful for testing.
 
     Returns:

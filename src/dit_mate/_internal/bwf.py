@@ -9,7 +9,7 @@ how many files the family should hold in ``TOTAL_FILES``.
 ``bext`` and ``iXML`` overlap on purpose: iXML mirrors the ``bext`` timestamp in
 its own ``<BEXT>`` block, so a WAV whose ``bext`` chunk was stripped by a post
 tool can still yield a recording time. Both also carry a sample-accurate
-time-of-day — ``bext`` TimeReference, and iXML's ``<SPEED>`` timestamp — which
+time-of-day - ``bext`` TimeReference, and iXML's ``<SPEED>`` timestamp - which
 refines the second-resolution clock enough to order files recorded within the
 same second.
 """
@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
-#: Container magics we accept. RF64 and BW64 are the >4 GB variants of RIFF —
+#: Container magics we accept. RF64 and BW64 are the >4 GB variants of RIFF -
 #: their oversized sizes live in a ``ds64`` chunk, but every field we read sits
 #: in a small chunk whose own 32-bit size is still valid, so the walk is identical.
 _MAGICS = (b"RIFF", b"RF64", b"BW64")
@@ -32,7 +32,7 @@ _BEXT_TIME = 330  # 8 bytes, "HH:MM:SS"
 _BEXT_TIME_END = 338  # where TimeReference begins
 #: TimeReference: samples since midnight, as two u32s (low then high) at the
 #: file's own sample rate. Read separately from the date and time so a short
-#: chunk still yields a timestamp — a real ``bext`` is 602 bytes, but a
+#: chunk still yields a timestamp - a real ``bext`` is 602 bytes, but a
 #: truncated one should degrade rather than be discarded.
 _BEXT_TIME_REF = _BEXT_TIME_END
 _BEXT_TIME_REF_END = 346
@@ -63,7 +63,7 @@ _CHUNK_HEADER_SIZE = 8
 #: legitimate metadata chunk we care about is iXML at a few tens of KB.
 _MAX_CHUNK_READ = 1 << 20
 
-#: A 32-bit size field of all-ones means "look in ``ds64``" — how RF64/BW64
+#: A 32-bit size field of all-ones means "look in ``ds64``" - how RF64/BW64
 #: escape the 4 GB RIFF ceiling. ``ds64`` carries riffSize then dataSize as
 #: u64s, so the real data length is 8 bytes into its body.
 _SIZE_UNKNOWN = 0xFFFFFFFF
@@ -80,7 +80,7 @@ _RE_FILE_SET_INDEX = re.compile(r"<FILE_SET_INDEX>(.*?)</FILE_SET_INDEX>", re.DO
 _RE_BEXT_DATE = re.compile(r"<BWF_ORIGINATION_DATE>(.*?)</BWF_ORIGINATION_DATE>", re.DOTALL)
 _RE_BEXT_TIME = re.compile(r"<BWF_ORIGINATION_TIME>(.*?)</BWF_ORIGINATION_TIME>", re.DOTALL)
 #: ``<SPEED>`` carries the sample-accurate time of day, split into halves, plus
-#: the rate it is counted in — which can differ from the file's own rate under
+#: the rate it is counted in - which can differ from the file's own rate under
 #: pull-up/pull-down.
 _RE_TS_HI = re.compile(r"<TIMESTAMP_SAMPLES_SINCE_MIDNIGHT_HI>(.*?)</TIMESTAMP_SAMPLES_SINCE_MIDNIGHT_HI>", re.DOTALL)
 _RE_TS_LO = re.compile(r"<TIMESTAMP_SAMPLES_SINCE_MIDNIGHT_LO>(.*?)</TIMESTAMP_SAMPLES_SINCE_MIDNIGHT_LO>", re.DOTALL)
@@ -98,22 +98,22 @@ class WavHeader:
             Empty if absent.
         origination_time: OriginationTime (``HH:MM:SS``), same two sources.
             Second resolution; see ``subsecond`` to refine it.
-        samples_since_midnight: Sample-accurate time of day — ``bext``
+        samples_since_midnight: Sample-accurate time of day - ``bext``
             TimeReference, falling back to iXML ``SPEED``. ``None`` if absent.
             Carries no date and wraps at midnight, so it is only ever a
             refinement of ``origination_time``, never a timestamp on its own.
         sample_rate: The rate ``samples_since_midnight`` is counted in.
             ``None`` if unknown, which makes the sample count unusable.
-        family_uid: ``iXML`` FILE_SET/FAMILY_UID — the globally-unique id of
+        family_uid: ``iXML`` FILE_SET/FAMILY_UID - the globally-unique id of
             the file family, shared by every file of one recording. Empty if
             the file has no FILE_SET block. FILE_SET's other member,
             FAMILY_NAME, is not read: it is non-unique and rarely written, so
             mrl derives clip names from filenames instead (see
             ``mrl._family_name``).
-        total_files: ``iXML`` FILE_SET/TOTAL_FILES — how many *files* (not
+        total_files: ``iXML`` FILE_SET/TOTAL_FILES - how many *files* (not
             channels) belong to the family. ``None`` if absent.
         file_set_index: ``iXML`` FILE_SET/FILE_SET_INDEX, kept as written.
-            Not always numeric — the spec's convention is 1..n for mono files
+            Not always numeric - the spec's convention is 1..n for mono files
             and letters A, B… for multi-poly ones. Empty if absent.
     """
 
@@ -140,7 +140,7 @@ class WavHeader:
         simultaneous.
 
         The count is only trusted when the whole second it implies agrees with
-        OriginationTime. The two fields can come from different clocks — and a
+        OriginationTime. The two fields can come from different clocks - and a
         recorder that writes a TimeReference of 0, or one counting from
         something other than midnight, would otherwise inject a fraction that
         silently reorders files. On any disagreement this returns ``None`` and
@@ -207,7 +207,7 @@ def _parse_ixml(body: bytes) -> _IxmlFields:
     """
     Pull the fields we use out of an iXML body.
 
-    A missing element is normal rather than an error — every iXML field is
+    A missing element is normal rather than an error - every iXML field is
     optional, so each one absent yields the empty or ``None`` default.
     """
     text = body.decode("utf-8", "replace")
@@ -244,7 +244,7 @@ def _iter_chunks(fh: BinaryIO) -> Iterator[tuple[bytes, int, int]]:
     Yield ``(chunk_id, body_offset, size)`` for every metadata chunk.
 
     The file position is restored from ``body_offset`` after each step, so a
-    consumer is free to read a body — or not — without disturbing the walk. The
+    consumer is free to read a body - or not - without disturbing the walk. The
     walk ends at the first truncated header, so a damaged file stops the
     iteration.
 
