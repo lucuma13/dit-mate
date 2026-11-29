@@ -57,25 +57,96 @@ DEFAULTS = {
 }
 
 
+_DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:")
+
+
+def _safe_rel_parts(raw: str, *, field: str, allow_empty: bool = True) -> list[str]:
+    r"""Split *raw* into safe relative path segments or raise ``ValueError``.
+
+    Rejects NUL bytes, absolute/drive-prefixed paths (leading ``/``, ``\``, or
+    Windows ``C:``), and ``.`` / ``..`` traversal segments so a preset can never
+    create folders outside the user-chosen destination directory.
+    """
+    if not raw:
+        if allow_empty:
+            return []
+        raise ValueError(f"{field} entry must not be empty")
+    if "\x00" in raw:
+        raise ValueError(f"{field} must not contain NUL bytes: {raw!r}")
+    if raw.startswith(("/", "\\")) or _DRIVE_PREFIX_RE.match(raw):
+        raise ValueError(f"{field} must be a relative path (no leading '/', '\\', or drive letter): {raw!r}")
+    parts = [part for part in re.split(r"[/\\]", raw) if part]
+    if not parts:
+        if allow_empty:
+            return []
+        raise ValueError(f"{field} entry must not be empty: {raw!r}")
+    if any(part in (".", "..") for part in parts):
+        raise ValueError(f"{field} must not contain '.' or '..' path segments: {raw!r}")
+    return parts
+
+
+def _validate_day_folder_name(name: str) -> None:
+    """Validate that *name* is a single safe directory name or raise ``ValueError``."""
+    if not name or not name.strip():
+        raise ValueError("day_folder_format produced an empty folder name")
+    if "\x00" in name:
+        raise ValueError(f"day_folder_format produced a folder name with a NUL byte: {name!r}")
+    if re.search(r"[/\\]", name):
+        raise ValueError(f"day_folder_format produced a folder name with a path separator: '{name}'")
+    if name in (".", "..") or _DRIVE_PREFIX_RE.match(name):
+        raise ValueError(f"day_folder_format produced an unsafe folder name: '{name}'")
+
+
+def _validate_prefix_path(preset_key: str, val: object) -> list[str]:
+    if not isinstance(val, str):
+        return [f"  Preset '{preset_key}': prefix_path must be a string"]
+    if not val:
+        return []
+    try:
+        _safe_rel_parts(val, field="prefix_path")
+    except ValueError as exc:
+        return [f"  Preset '{preset_key}': {exc}"]
+    return []
+
+
+def _validate_subfolders(preset_key: str, subs: object) -> list[str]:
+    if not isinstance(subs, list):
+        return [
+            f"  Preset '{preset_key}': subfolders must be a list with quoted values, e.g.\n"
+            f'    subfolders = ["AUDIO", "CAMERA", "DOCS", "PROXY", "STILLS"]'
+        ]
+    errors: list[str] = []
+    for sub in subs:
+        if not isinstance(sub, str):
+            errors.append(f"  Preset '{preset_key}': subfolders entries must be strings, got {sub!r}")
+            continue
+        try:
+            _safe_rel_parts(sub, field="subfolders", allow_empty=False)
+        except ValueError as exc:
+            errors.append(f"  Preset '{preset_key}': {exc}")
+    return errors
+
+
 def _validate_preset(preset_key: str, cfg: dict) -> list[str]:
     """Return human-readable validation errors for one preset (empty if valid).
 
-    Checks required keys and the types of the optional keys (``day_padding``,
-    ``subfolders``, ``aliases``) when present.
+    Checks required keys, types, and that path fields (``prefix_path``,
+    ``subfolders``) stay strictly within the destination directory.
     """
     errors: list[str] = []
     missing = REQUIRED_KEYS - set(cfg.keys())
     if missing:
         errors.append(f"  Preset '{preset_key}' is missing required keys: {', '.join(sorted(missing))}")
+    if "day_folder_format" in cfg and not isinstance(cfg["day_folder_format"], str):
+        errors.append(f"  Preset '{preset_key}': day_folder_format must be a string")
+    if "prefix_path" in cfg:
+        errors.extend(_validate_prefix_path(preset_key, cfg["prefix_path"]))
     if "day_padding" in cfg:
         val = cfg["day_padding"]
-        if not (isinstance(val, int) and val >= 0):
+        if not (isinstance(val, int) and not isinstance(val, bool) and val >= 0):
             errors.append(f"  Preset '{preset_key}': day_padding must be a non-negative integer")
-    if "subfolders" in cfg and not isinstance(cfg["subfolders"], list):
-        errors.append(
-            f"  Preset '{preset_key}': subfolders must be a list with quoted values, e.g.\n"
-            f'    subfolders = ["AUDIO", "CAMERA", "DOCS", "PROXY", "STILLS"]'
-        )
+    if "subfolders" in cfg:
+        errors.extend(_validate_subfolders(preset_key, cfg["subfolders"]))
     if "aliases" in cfg and not isinstance(cfg["aliases"], list):
         errors.append(
             f"  Preset '{preset_key}': aliases must be a list with quoted values, e.g.\n"
@@ -231,15 +302,20 @@ def resolve_base_path(cwd: Path, preset_cfg: dict) -> tuple[Path, bool]:
     prefix_path strings in presets may use either / or \\ as separators
     (depending on which OS the preset was authored on). We normalise by
     splitting on both before reassembling with Path(), so the result is
-    always correct on macOS, Linux, and Windows.
+    always correct on macOS, Linux, and Windows. Raises ``ValueError`` if
+    ``prefix_path`` is absolute or would escape ``cwd``.
     """
     raw_prefix = preset_cfg.get("prefix_path")
     if not raw_prefix:
         return cwd, False
 
-    # Split on both separator styles, drop empty parts
-    parts = [p for p in re.split(r"[/\\]", raw_prefix) if p]
+    parts = _safe_rel_parts(raw_prefix, field="prefix_path")
+    if not parts:
+        return cwd, False
+
     prefix_path = cwd / Path(*parts)
+    if not prefix_path.resolve().is_relative_to(cwd.resolve()):
+        raise ValueError(f"prefix_path escapes destination directory: {raw_prefix!r}")
     already_existed = prefix_path.exists()
     return prefix_path, already_existed
 
@@ -247,13 +323,23 @@ def resolve_base_path(cwd: Path, preset_cfg: dict) -> tuple[Path, bool]:
 def create_structure(base_path: Path, day_folder_name: str, subfolders: list[str]) -> Path:
     """
     Create the day folder and its subfolders under base_path.
-    Returns the Path of the created day folder.
+    Returns the Path of the created day folder. Raises ``ValueError`` if
+    ``day_folder_name`` or any subfolder would escape ``base_path`` / ``day_path``.
     """
-    day_path = base_path / day_folder_name
+    _validate_day_folder_name(day_folder_name)
+    sub_parts = [_safe_rel_parts(sub, field="subfolders", allow_empty=False) for sub in subfolders]
 
-    # Create each subfolder (parents=True handles base_path + day folder)
-    for sub in subfolders:
-        target = day_path / sub
+    resolved_base = base_path.resolve()
+    day_path = base_path / day_folder_name
+    resolved_day = day_path.resolve()
+    if not resolved_day.is_relative_to(resolved_base) or resolved_day == resolved_base:
+        raise ValueError(f"Day folder escapes destination directory: {day_folder_name!r}")
+
+    day_path.mkdir(parents=True, exist_ok=True)
+    for parts in sub_parts:
+        target = day_path / Path(*parts)
+        if not target.resolve().is_relative_to(resolved_day):
+            raise ValueError(f"Subfolder escapes day folder: {'/'.join(parts)!r}")
         target.mkdir(parents=True, exist_ok=True)
 
     return day_path
@@ -435,12 +521,15 @@ def _main() -> None:
 
     # Build day folder
     day_folder_name = build_day_folder_name(preset_cfg, args.day)
-    if re.search(r"[/\\]", day_folder_name):
-        sys.exit(
-            f"❌  day_folder_format produced a folder name with a path separator: '{day_folder_name}'\n"
-            f"    Use date separators like '-' or '.' instead of '/' or '\\'.\n"
-            f"    Run 'mkday -E' to edit the preset and fix the format."
+    try:
+        _validate_day_folder_name(day_folder_name)
+    except ValueError as exc:
+        hint = (
+            "    Use date separators like '-' or '.' instead of '/' or '\\'.\n"
+            if re.search(r"[/\\]", day_folder_name)
+            else ""
         )
+        sys.exit(f"❌  {exc}\n{hint}    Run 'mkday -E' to edit the preset and fix the format.")
     subfolders = preset_cfg["subfolders"]
 
     created_path = _create_day_folders(destinations, preset_cfg, preset_key, day_folder_name, subfolders)
