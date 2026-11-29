@@ -1564,6 +1564,14 @@ def _format_header_line(header_labels: list[str], col_widths: list[int]) -> str:
     return "\t".join(_fmt_header(h) for h in padded)
 
 
+_TSV_TRANS = str.maketrans({"\t": " ", "\r": " ", "\n": " "})
+
+
+def _sanitize_tsv_cell(value: str) -> str:
+    """Replace TSV delimiters (tabs/newlines) so a filename can't split a row."""
+    return value.translate(_TSV_TRANS)
+
+
 def _raw_row(
     name: str,
     roll_root: Path,
@@ -1577,9 +1585,9 @@ def _raw_row(
     cells: list[str] = []
     for f in fields:
         if f == "roll":
-            cells.append(name)
+            cells.append(_sanitize_tsv_cell(name))
         else:
-            cells.append(data_vals[di] if di < len(data_vals) else "")
+            cells.append(_sanitize_tsv_cell(data_vals[di] if di < len(data_vals) else ""))
             di += 1
     return cells
 
@@ -1660,7 +1668,7 @@ def _render_rolls(
                 # Courtesy roll label as a trailing dimmed column, excluded
                 # from clipboard TSV since it's not in cells.
                 row = _pad_row(cells, col_widths, pad_last=True)
-                print(f"{row}\t{DIM}({name}){RESET}")
+                print(f"{row}\t{DIM}({_sanitize_tsv_cell(name)}){RESET}")
         _copy_to_clipboard(_clipboard_tsv(all_rows))
         return 1 if had_issues else 0
 

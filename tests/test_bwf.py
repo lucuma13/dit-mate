@@ -572,3 +572,15 @@ def test_mrl_discovers_braw_clips(tmp_path):
     assert issues == []
     assert [c.name for c in clips] == ["A001_09081923_C019", "A001_09081933_C027"]
     assert all(c.kind == "video" for c in clips)
+
+
+def test_mrl_sanitizes_tabs_and_newlines_in_tsv_cells(tmp_path):
+    clip_path = tmp_path / "clip.mp4"
+    clip_path.write_bytes(b"")
+    clips = [mrl.Clip(name="A001\tclip\nname", files=(clip_path,), anchor=clip_path, kind="video")]
+
+    cells = mrl._raw_row("ROLL\t01", tmp_path, clips, ["roll", "first", "last", "n"], ["first", "last", "n"])
+    assert cells == ["ROLL 01", "A001 clip name", "A001 clip name", "1"]
+    tsv = mrl._clipboard_tsv([("ROLL\t01", cells)])
+    assert tsv.count("\t") == 3
+    assert "\n" not in tsv
