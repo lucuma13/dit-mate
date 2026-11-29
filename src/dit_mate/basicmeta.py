@@ -842,7 +842,7 @@ def batch_sn(paths: list[Path]) -> dict[Path, str]:
                 or rec.get("BwfxmlUserTserial")
                 or ""
             )
-            result[p] = sn
+            result[p] = str(sn)
 
     for p in paths:
         result.setdefault(p, "")
