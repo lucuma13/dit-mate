@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 import dit_mate.basicmeta as bm
 from dit_mate._internal.binaries import stream_lines
 
@@ -439,3 +441,90 @@ def test_wav_outside_rdc_is_kept(tmp_path):
     wav = [p.name for _sub, _mi, _r3d, wav in groups for p in wav]
 
     assert wav == ["sound_001.wav"]
+
+
+# ---------------------------------------------------------------------------
+# CLI multi-path & single-file handling
+# ---------------------------------------------------------------------------
+
+
+def test_bare_invocation_prints_help(capsys):
+    assert bm._main([]) == 0
+    assert "usage: basicmeta" in capsys.readouterr().out
+
+
+def test_flags_without_paths_errors(capsys):
+    with pytest.raises(SystemExit) as exc:
+        bm._main(["--fps"])
+    assert exc.value.code == 2
+    assert "paths" in capsys.readouterr().err
+
+
+def test_single_file_with_sn_fetches_serial_number(tmp_path, monkeypatch, capsys):
+    clip = tmp_path / "A001C001.MXF"
+    clip.write_bytes(b"")
+
+    monkeypatch.setattr(
+        bm, "batch_mediainfo", lambda paths: {p: ("24", "4096 x 2160", "2026-10-21", "", p.name) for p in paths}
+    )
+    monkeypatch.setattr(bm, "batch_sn", lambda paths: dict.fromkeys(paths, "SN12345"))
+
+    assert bm._main(["--sn", str(clip)]) == 0
+    out = capsys.readouterr().out
+    assert "SN12345" in out
+    assert "A001C001.MXF" in out
+
+
+def test_multiple_files_batched_with_unified_summary(tmp_path, monkeypatch, capsys):
+    c1 = tmp_path / "A001C001.MXF"
+    c2 = tmp_path / "A001C002.MXF"
+    c1.write_bytes(b"")
+    c2.write_bytes(b"")
+
+    mi_calls: list[list[Path]] = []
+
+    def fake_mi(paths):
+        mi_calls.append(list(paths))
+        return {p: ("24", "4096 x 2160", "2026-10-21", "", p.name) for p in paths}
+
+    monkeypatch.setattr(bm, "batch_mediainfo", fake_mi)
+
+    assert bm._main([str(c1), str(c2)]) == 0
+    assert mi_calls == [[c1.resolve(), c2.resolve()]]
+    out = capsys.readouterr().out
+    assert "A001C001.MXF" in out
+    assert "A001C002.MXF" in out
+    assert "All the files scanned have the same" in out
+
+
+def test_multiple_directories_detect_mismatch_across_targets(tmp_path, monkeypatch, capsys):
+    roll_a = tmp_path / "ROLL_A"
+    roll_b = tmp_path / "ROLL_B"
+    roll_a.mkdir()
+    roll_b.mkdir()
+    fa = roll_a / "A001.MXF"
+    fb = roll_b / "B001.MXF"
+    fa.write_bytes(b"")
+    fb.write_bytes(b"")
+
+    fps_by_name = {"A001.MXF": "24", "B001.MXF": "25"}
+    monkeypatch.setattr(
+        bm,
+        "batch_mediainfo",
+        lambda paths: {p: (fps_by_name[p.name], "4096 x 2160", "2026-10-21", "", p.name) for p in paths},
+    )
+
+    assert bm._main([str(roll_a), str(roll_b)]) == 0
+    out = capsys.readouterr().out
+    assert "A001.MXF" in out
+    assert "B001.MXF" in out
+    assert "Manual check required, some files have a different frame rate" in out
+
+
+def test_invalid_path_among_multiple_fails_early(tmp_path, capsys):
+    clip = tmp_path / "A001.MXF"
+    clip.write_bytes(b"")
+    missing = tmp_path / "does_not_exist"
+
+    assert bm._main([str(clip), str(missing)]) == 1
+    assert "is not a valid file or directory" in capsys.readouterr().err

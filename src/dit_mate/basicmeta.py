@@ -27,7 +27,7 @@ import shutil
 import signal
 import sys
 import tempfile
-from collections.abc import Callable, Generator, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -1180,7 +1180,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Basic metadata utility for sanity checking original camera files",
     )
     p.set_defaults(field_order=[])
-    p.add_argument("path", nargs="?", help="file or directory to analyse")
+    p.add_argument("paths", nargs="*", help="files or directories to analyse")
     p.add_argument(
         "-f",
         "--force",
@@ -1213,24 +1213,34 @@ def _format_line(t: _MetaRow, fields: list[str], *, sn_extra: str = "", audio: b
     return _render_line(vals, name, fields, audio=audio)
 
 
+def _classify_file(target: Path, *, force: bool) -> tuple[list[Path], list[Path], list[Path]] | None:
+    """Classify one explicit file argument into ``(mi, r3d, wav)`` buckets.
+
+    Returns ``None`` if the file is an unforced non-camera container or an
+    unsupported extension.
+    """
+    ext = target.suffix.lower().lstrip(".")
+    if ext in CAMERA_VIDEO_EXTS or (ext in OTHER_VIDEO_EXTS and force):
+        return ([target], [], [])
+    if ext == "r3d":
+        return ([], [target], [])
+    if ext == "wav":
+        return ([], [], [target])
+    if ext in OTHER_VIDEO_EXTS:
+        print(f"Skipped non-camera video container: {target.name} (use -f to analyse it)", file=sys.stderr)
+        return None
+    print(f"Unsupported file type: {target.name}", file=sys.stderr)
+    return None
+
+
 def _render_single_file(target: Path, fields: list[str], *, force: bool) -> int:
     """Print metadata line(s) for a single file argument; return exit code."""
-    ext = target.suffix.lower().lstrip(".")
-    rows: Iterable[_MetaRow]
-    if ext in CAMERA_VIDEO_EXTS or (ext in OTHER_VIDEO_EXTS and force):
-        rows = batch_mediainfo([target]).values()
-    elif ext == "r3d":
-        rows = (t for _p, t in stream_r3d([target]))
-    elif ext == "wav":
-        rows = (t for _p, t in stream_wav([target]))
-    elif ext in OTHER_VIDEO_EXTS:
-        print(f"Skipped non-camera video container: {target.name} (use -f to analyze it)", file=sys.stderr)
+    classified = _classify_file(target, force=force)
+    if classified is None:
         return 1
-    else:
-        print(f"Unsupported file type: {target.name}", file=sys.stderr)
-        return 1
-    for t in rows:
-        print(_format_line(t, fields, audio=ext == "wav"))
+    mi, r3d, wav = classified
+    for line, _raw in _process_batch(mi, r3d, wav, fields):
+        print(line)
     return 0
 
 
@@ -1300,19 +1310,45 @@ def _process_batch(
         yield _format_line(t, fields, sn_extra=sn, audio=True), (t[0], t[1], t[2], sn)
 
 
-def _emit_directory(target: Path, fields: list[str], *, force: bool) -> list[tuple[str, str, str, str]]:
+def _collect_target_groups(
+    targets: list[Path], *, force: bool
+) -> tuple[list[tuple[Path, list[Path], list[Path], list[Path]]], bool]:
+    """Collect ``(subdir, mi, r3d, wav)`` groups across file and directory
+    targets.
+
+    Returns ``(groups, had_error)``, where ``had_error`` is True if any explicit
+    file argument was skipped or unsupported.
     """
-    Walk a directory, print the header + one line per file, return raw field
+    groups: list[tuple[Path, list[Path], list[Path], list[Path]]] = []
+    had_error = False
+    for target in targets:
+        if target.is_dir():
+            groups.extend(collect_files_by_subdir(target, force))
+        else:
+            classified = _classify_file(target, force=force)
+            if classified is None:
+                had_error = True
+            else:
+                mi, r3d, wav = classified
+                groups.append((target.parent, mi, r3d, wav))
+    return groups, had_error
+
+
+def _emit_groups(
+    groups: list[tuple[Path, list[Path], list[Path], list[Path]]], fields: list[str]
+) -> list[tuple[str, str, str, str]]:
+    """
+    Batch *groups*, print the header + one line per file, return raw field
     tuples.
 
-    Files are batched by ``_batch_groups``, which merges lone-clip subdirs so
-    cameras nesting one clip per folder don't pay a cold-start per clip. Lines
-    print progressively — exiftool-handled files (R3D, WAV) stream out one by
-    one within each batch; mediainfo-handled files land per batch.
+    Files are batched by ``_batch_groups``, which merges lone-clip subdirs and
+    adjacent file arguments so cameras nesting one clip per folder don't pay a
+    cold-start per clip. Lines print progressively — exiftool-handled files
+    (R3D, WAV) stream out one by one within each batch; mediainfo-handled files
+    land per batch.
     """
     active_labels = [(f, _FIELD_LABELS[f]) for f in fields if f in _FIELD_LABELS]
 
-    groups = collect_files_by_subdir(target, force)
     batches = _batch_groups(groups)
     all_raw: list[tuple[str, str, str, str]] = []
     if not batches:
@@ -1379,21 +1415,25 @@ def _main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
     args = parser.parse_args(argv)
-    if args.path is None:
-        parser.error("the following arguments are required: path")
+    if not args.paths:
+        parser.error("the following arguments are required: paths")
     fields = args.field_order or _DEFAULT_FIELDS[:]
-    target = Path(args.path).resolve()
 
-    if target.is_file():
-        return _render_single_file(target, fields, force=args.force)
+    targets: list[Path] = []
+    for raw_path in args.paths:
+        target = Path(raw_path).resolve()
+        if not target.is_file() and not target.is_dir():
+            print(f"Error: '{target}' is not a valid file or directory.", file=sys.stderr)
+            return 1
+        targets.append(target)
 
-    if not target.is_dir():
-        print(f"Error: '{target}' is not a valid file or directory.", file=sys.stderr)
-        return 1
+    if len(targets) == 1 and targets[0].is_file():
+        return _render_single_file(targets[0], fields, force=args.force)
 
-    all_raw = _emit_directory(target, fields, force=args.force)
+    groups, had_error = _collect_target_groups(targets, force=args.force)
+    all_raw = _emit_groups(groups, fields)
     _print_summary(all_raw, fields)
-    return 0
+    return 1 if had_error else 0
 
 
 def main(argv: list[str] | None = None) -> int:
