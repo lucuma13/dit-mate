@@ -505,7 +505,12 @@ def _family_name(members: list[Path]) -> str:
     if parent.name and all(s.lower().startswith(parent.name.lower()) for s in stems):
         return parent.name
 
-    prefix = os.path.commonprefix(stems)
+    first, last = stems[0], stems[-1]
+    prefix_len = next(
+        (i for i, (a, b) in enumerate(zip(first, last, strict=False)) if a != b),
+        min(len(first), len(last)),
+    )
+    prefix = first[:prefix_len]
     # Trim a partial trailing token: cut at the last separator, then drop it.
     cut = max((prefix.rfind(sep) for sep in _FAMILY_NAME_SEPARATORS), default=-1)
     if cut > 0:
