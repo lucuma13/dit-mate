@@ -4,7 +4,7 @@ requires = [ "hatchling" ]
 
 [project]
 name = "dit-mate"
-version = "0.1.0"
+version = "0.2.0"
 description = "A suite of utilities for Digital Imaging Technicians and post-production workflows."
 readme = "README.md"
 keywords = [
