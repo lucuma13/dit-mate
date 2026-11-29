@@ -1,7 +1,7 @@
 """Behavioral tests for mrl (camera roll discovery, clip grouping, validation, output)."""
 
-import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -188,18 +188,27 @@ def test_format_hms(seconds, expected):
     assert mrl.format_hms(seconds) == expected
 
 
-def test_first_last_clips_prefers_video_over_sidecar_wav_and_sorts_zax_alphabetically(tmp_path):
+def test_first_last_clips_prefers_video_over_sidecar_wav_and_sorts_zax_alphabetically(monkeypatch, tmp_path):
     v1 = tmp_path / "A001C001.MXF"
     v2 = tmp_path / "A001C002.MXF"
     wav = tmp_path / "ZZZ_SIDECAR.WAV"
-    for idx, f in enumerate((v1, v2, wav), start=1):
-        f.write_bytes(b"x")
-        os.utime(f, (1_700_000_000 + idx * 10, 1_700_000_000 + idx * 10))
+    # Patch stat directly: os.utime() does not modify st_birthtime on Windows NTFS,
+    # so back-to-back file creation can tie on the same clock tick there.
+    times = {v1: 1_700_000_010.0, v2: 1_700_000_020.0, wav: 1_700_000_030.0}
+    orig_stat = Path.stat
+
+    def fake_stat(self, *args, **kwargs):
+        if self in times:
+            ts = times[self]
+            return SimpleNamespace(st_birthtime=ts, st_mtime=ts)
+        return orig_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", fake_stat)
 
     clips = [
         _video_clip(v2),
         _video_clip(v1),
-        mrl.Clip(name="ZZZ_SIDECAR", files=(wav,), anchor=wav, kind="audio"),
+        _audio_clip(wav),
     ]
     assert mrl.first_last_clips(clips) == ("A001C001", "A001C002")
 
@@ -215,8 +224,6 @@ def test_render_roll_honors_field_order_and_handles_missing_duration(monkeypatch
     f2 = tmp_path / "A001C002.MXF"
     f1.write_bytes(b"a" * 1024)
     f2.write_bytes(b"b" * 1024)
-    os.utime(f1, (1_700_000_000, 1_700_000_000))
-    os.utime(f2, (1_700_000_010, 1_700_000_010))
     clips = [_video_clip(f1), _video_clip(f2)]
 
     monkeypatch.setattr(mrl, "total_duration_seconds", lambda _c: (0.0, [f1]))

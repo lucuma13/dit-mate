@@ -185,7 +185,7 @@ def test_resolve_preset_matches_key_and_aliases_case_insensitively():
 
 
 def test_expand_date_tokens_and_build_day_folder_name(monkeypatch):
-    fixed = datetime(2026, 5, 4, 9, 30, tzinfo=UTC)
+    fixed = datetime(2026, 5, 4, 12, 0, tzinfo=UTC)
 
     class _FixedDatetime(datetime):
         @classmethod
