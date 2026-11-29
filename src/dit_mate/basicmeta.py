@@ -787,7 +787,7 @@ def batch_sn(paths: list[Path]) -> dict[Path, str]:
     """Fetch camera serial numbers via exiftool.
 
     This is a separate, on-demand exiftool call issued only when the user
-    explicitly passes ``--sn`` / ``--serialnumber``. It is never called in
+    explicitly passes ``--serial-number``. It is never called in
     default mode to avoid the Perl cold-start penalty for a field the user
     didn't ask for.
 
@@ -1191,7 +1191,6 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--resolution", action=FieldOrderAction, field="resolution", help="print resolution")
     p.add_argument("--date", action=FieldOrderAction, field="date", help="print encoded date")
     p.add_argument(
-        "--sn",
         "--serial-number",
         dest="sn",
         action=FieldOrderAction,
@@ -1292,7 +1291,7 @@ def _process_batch(
 
     mediainfo rows arrive in one blocking call (it buffers its whole JSON
     document internally); exiftool rows for R3D and WAV stream out progressively
-    as each file completes. ``batch_sn`` is only called when ``--sn`` was
+    as each file completes. ``batch_sn`` is only called when ``--serial-number`` was
     requested; for R3D the serial number is already inside the streamed row.
     """
     sn_mi = batch_sn(mi) if "sn" in fields else {}

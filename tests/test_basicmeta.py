@@ -469,7 +469,7 @@ def test_single_file_with_sn_fetches_serial_number(tmp_path, monkeypatch, capsys
     )
     monkeypatch.setattr(bm, "batch_sn", lambda paths: dict.fromkeys(paths, "SN12345"))
 
-    assert bm._main(["--sn", str(clip)]) == 0
+    assert bm._main(["--serial-number", str(clip)]) == 0
     out = capsys.readouterr().out
     assert "SN12345" in out
     assert "A001C001.MXF" in out
