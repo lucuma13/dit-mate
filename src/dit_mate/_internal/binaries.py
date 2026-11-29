@@ -1,8 +1,8 @@
 """Invoke the external CLI binaries the dit-mate tools depend on.
 
-Single chokepoint for shelling out to third-party executables
-(``mediainfo``, ``exiftool``, ``ffprobe``, clipboard tools). Centralises the
-Windows console-suppression flag and the "never raise" capture contract so call
+Single chokepoint for shelling out to third-party executables (``mediainfo``,
+``exiftool``, ``ffprobe``, clipboard tools). Centralises the Windows
+console-suppression flag and the "never raise" capture/silent contracts so call
 sites don't repeat them.
 """
 
@@ -12,7 +12,7 @@ from collections.abc import Generator
 
 # On Windows, child processes default to opening their own console window -
 # annoying for a CLI tool. CREATE_NO_WINDOW (0x08000000) suppresses that without
-# affecting stdout/stderr capture. 0 is an inert no-op on POSIX, so invoke() can
+# affecting stdout/stderr capture. 0 is an inert no-op on POSIX, so helpers can
 # pass it unconditionally instead of splatting a platform-dependent dict.
 _CREATION_FLAGS = 0x08000000 if os.name == "nt" else 0
 
@@ -52,6 +52,26 @@ def run_capture(cmd: list[str]) -> str:
         return invoke(cmd, capture_output=True, text=True).stdout
     except (FileNotFoundError, OSError, subprocess.SubprocessError):
         return ""
+
+
+def run_silent(cmd: list[str], *, timeout: float | None = None) -> int | None:
+    """Run *cmd* with stdout/stderr routed to ``DEVNULL``; return exit code or
+    ``None``.
+
+    Unlike ``run_capture``, discarding stdio won't stall launchers whose child
+    inherits open pipes. Returns ``None`` on spawn failure or timeout.
+    """
+    try:
+        return subprocess.run(
+            cmd,
+            check=False,
+            creationflags=_CREATION_FLAGS,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+        ).returncode
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def stream_lines(cmd: list[str]) -> Generator[str, None, None]:

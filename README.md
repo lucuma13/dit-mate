@@ -24,7 +24,7 @@
 
 * macOS: `brew install media-info exiftool ffmpeg redcine-x-pro uv`
 * Windows: `winget install MediaArea.MediaInfo OliverBetz.ExifTool Gyan.FFmpeg astral-sh.uv`
-* Linux (Debian): `apt-get install mediainfo libimage-exiftool-perl ffmpeg uv`
+* Linux (Debian): `sudo apt-get install mediainfo libimage-exiftool-perl ffmpeg && curl -LsSf https://astral.sh/uv/install.sh | sh`
 <!--
 * Linux (RHEL): `yum install mediainfo perl-Image-ExifTool ffmpeg uv`
 * Linux (SUSE): `zypper install mediainfo exiftool ffmpeg python-uv`

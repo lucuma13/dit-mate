@@ -464,6 +464,7 @@ def test_single_file_with_sn_fetches_serial_number(tmp_path, monkeypatch, capsys
     clip = tmp_path / "A001C001.MXF"
     clip.write_bytes(b"")
 
+    monkeypatch.setattr(bm, "_check_dependencies", lambda: None)
     monkeypatch.setattr(
         bm, "batch_mediainfo", lambda paths: {p: ("24", "4096 x 2160", "2026-10-21", "", p.name) for p in paths}
     )
@@ -487,6 +488,7 @@ def test_multiple_files_batched_with_unified_summary(tmp_path, monkeypatch, caps
         mi_calls.append(list(paths))
         return {p: ("24", "4096 x 2160", "2026-10-21", "", p.name) for p in paths}
 
+    monkeypatch.setattr(bm, "_check_dependencies", lambda: None)
     monkeypatch.setattr(bm, "batch_mediainfo", fake_mi)
 
     assert bm._main([str(c1), str(c2)]) == 0
@@ -508,6 +510,7 @@ def test_multiple_directories_detect_mismatch_across_targets(tmp_path, monkeypat
     fb.write_bytes(b"")
 
     fps_by_name = {"A001.MXF": "24", "B001.MXF": "25"}
+    monkeypatch.setattr(bm, "_check_dependencies", lambda: None)
     monkeypatch.setattr(
         bm,
         "batch_mediainfo",
@@ -528,3 +531,20 @@ def test_invalid_path_among_multiple_fails_early(tmp_path, capsys):
 
     assert bm._main([str(clip), str(missing)]) == 1
     assert "is not a valid file or directory" in capsys.readouterr().err
+
+
+def test_main_exits_when_required_dependencies_missing(tmp_path, monkeypatch, capsys):
+    clip = tmp_path / "A001.MXF"
+    clip.write_bytes(b"")
+    monkeypatch.setattr(bm.shutil, "which", lambda _name: None)
+
+    with pytest.raises(SystemExit) as exc:
+        bm._main([str(clip)])
+    assert exc.value.code == 1
+    assert "Missing system dependencies" in capsys.readouterr().err
+
+
+def test_print_summary_does_not_claim_match_when_active_field_unknown(capsys):
+    bm._print_summary([("Unknown", "Unknown", "Unknown", "")], ["fps", "resolution", "date"])
+    bm._print_summary([("Unknown", "Unknown", "2026-10-21", "")], ["fps", "resolution", "date"])
+    assert capsys.readouterr().out == ""

@@ -1,10 +1,13 @@
 """Open files in the OS default app or the user's editor."""
 
 import os
+import shlex
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+
+from dit_mate._internal.binaries import run_silent
 
 
 def maybe_open_config(
@@ -53,13 +56,11 @@ def open_in_default_app(path: Path, *, label: str) -> None:
     print(f"📋  Opening {label}: {path}")
 
     if sys.platform == "darwin":
-        result = subprocess.run(["open", str(path)], capture_output=True, check=False)
-        if result.returncode == 0:
+        if run_silent(["open", str(path)]) == 0:
             return
         # No app registered for this type - fall back to TextEdit explicitly.
         print(f"No app registered - opening {label} with TextEdit")
-        result = subprocess.run(["open", "-a", "TextEdit", str(path)], capture_output=True, check=False)
-        if result.returncode != 0:
+        if run_silent(["open", "-a", "TextEdit", str(path)]) != 0:
             sys.exit(
                 f"❌  Could not open {label} with TextEdit either.\n    Use -E to open it in your $EDITOR instead."
             )
@@ -73,29 +74,32 @@ def open_in_default_app(path: Path, *, label: str) -> None:
         return
 
     # Linux / other: xdg-open is the freedesktop default-app mechanism.
-    try:
-        result = subprocess.run(["xdg-open", str(path)], timeout=5, capture_output=True, check=False)
-        if result.returncode == 0:
-            return
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        pass
+    if run_silent(["xdg-open", str(path)], timeout=5) == 0:
+        return
     sys.exit(f"❌  Could not open {label} with xdg-open.\n    Use -E to open it in your $EDITOR instead.")
 
 
 def open_in_editor(path: Path, *, label: str) -> None:
-    """Open *path* in the user's ``$EDITOR``/``$VISUAL`` (nano/notepad fallback).
+    """Open *path* in the user's ``$EDITOR``/``$VISUAL``.
 
-    Replaces the current process via ``os.execvp``. On a missing editor, exit
-    and suggest setting ``$EDITOR`` or using the ``-O`` (default-app) option.
+    Replaces the current process via ``os.execvp``. On a missing or unparsable
+    editor, exit and suggest setting ``$EDITOR`` or using ``-O`` (default-app).
     ``label`` is the human description used in messages.
     """
     editor = os.environ.get("EDITOR") or os.environ.get("VISUAL") or ("notepad" if sys.platform == "win32" else "nano")
-    print(f"📝  Opening {path} with '{editor}'…")
     try:
-        os.execvp(editor, [editor, str(path)])
-    except FileNotFoundError:
-        sys.exit(
-            f"❌  Editor not found: '{editor}'\n"
-            f"    Set the $EDITOR environment variable to your preferred editor,\n"
-            f"    or use -O to open {label} with the system default app."
-        )
+        cmd = shlex.split(editor, posix=sys.platform != "win32")
+    except ValueError:
+        cmd = []
+    if cmd:
+        print(f"📝  Opening {path} with '{editor}'…")
+        try:
+            os.execvp(cmd[0], [*cmd, str(path)])
+            return
+        except FileNotFoundError:
+            pass
+    sys.exit(
+        f"❌  Editor not found: '{editor}'\n"
+        f"    Set the $EDITOR environment variable to your preferred editor,\n"
+        f"    or use -O to open {label} with the system default app."
+    )

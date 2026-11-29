@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from dit_mate import cli
+from dit_mate._internal import openers
 
 PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
@@ -83,3 +84,20 @@ def test_unknown_argument_shows_help_but_exits_nonzero(capsys, monkeypatch):
     assert "tools:" in out
     assert all(name in out for name, _ in cli.TOOLS)
     assert "❌" not in out
+
+
+# ---------------------------------------------------------------------------
+# Config openers
+# ---------------------------------------------------------------------------
+
+
+def test_open_in_editor_splits_arguments(tmp_path, monkeypatch):
+    cfg = tmp_path / "presets.toml"
+    cfg.write_text("", encoding="utf-8")
+    monkeypatch.setenv("EDITOR", "code --wait")
+    monkeypatch.setattr(openers.sys, "platform", "linux")
+    calls = []
+    monkeypatch.setattr(openers.os, "execvp", lambda exe, argv: calls.append((exe, argv)))
+
+    openers.open_in_editor(cfg, label="presets")
+    assert calls == [("code", ["code", "--wait", str(cfg)])]

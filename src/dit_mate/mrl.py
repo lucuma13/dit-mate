@@ -40,6 +40,7 @@ command line.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import functools
 import importlib.metadata
 import json
@@ -54,7 +55,7 @@ from pathlib import Path
 import pyperclip
 
 from dit_mate._internal import bwf, term
-from dit_mate._internal.binaries import invoke, run_capture
+from dit_mate._internal.binaries import run_capture
 from dit_mate._internal.config import CONFIG_DIR, bundled_data, load_or_seed_toml
 from dit_mate._internal.openers import maybe_open_config
 from dit_mate._internal.signals import run_gracefully
@@ -1614,33 +1615,9 @@ def _clipboard_tsv(rows: list[tuple[str, list[str]]]) -> str:
 
 
 def _copy_to_clipboard(text: str) -> None:
-    """
-    Copy ``text`` to the system clipboard. Silent no-op on failure.
-
-    Tries pyperclip first (handles macOS, Windows, Linux X11/Wayland, WSL).
-    Falls back to direct subprocess calls (pbcopy / clip / xclip) if pyperclip
-    raises - e.g. no clipboard mechanism available on a headless Linux box.
-    """
-    try:
+    """Copy ``text`` to the system clipboard. Silent no-op on failure."""
+    with contextlib.suppress(pyperclip.PyperclipException, OSError):
         pyperclip.copy(text)
-        return
-    except pyperclip.PyperclipException:
-        pass
-    # Stdlib fallback.
-    try:
-        if sys.platform == "darwin":
-            invoke(["pbcopy"], stdin_text=text, text=True)
-        elif sys.platform == "win32":
-            invoke(["clip"], stdin_text=text, text=True)
-        else:
-            for cmd in (
-                ["xclip", "-selection", "clipboard"],
-                ["xsel", "--clipboard", "--input"],
-            ):
-                if invoke(cmd, stdin_text=text, text=True).returncode == 0:
-                    break
-    except OSError:
-        pass  # Clipboard is best-effort; never crash the script.
 
 
 def _render_rolls(

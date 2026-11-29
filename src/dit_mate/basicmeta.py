@@ -1367,10 +1367,6 @@ def _print_summary(all_raw: list[tuple[str, str, str, str]], fields: list[str]) 
     """Print the cross-file consistency summary."""
     if not all_raw:
         return
-    if len(set(all_raw)) == 1:
-        print("\n🎯 All the files scanned have the same frame rate, resolution and encoded date")
-        return
-
     # (field key, tuple index, human label, value to skip when collecting).
     checks = (
         ("fps", 0, "frame rate", None),
@@ -1378,6 +1374,10 @@ def _print_summary(all_raw: list[tuple[str, str, str, str]], fields: list[str]) 
         ("date", 2, "encoded date", None),
         ("sn", 3, "serial number", None),
     )
+    active_indices = [idx for key, idx, _label, _skip in checks if key in fields]
+    if len(set(all_raw)) == 1 and active_indices and all(all_raw[0][i] not in ("", "Unknown") for i in active_indices):
+        print("\n🎯 All the files scanned have the same frame rate, resolution and encoded date")
+        return
     mismatched = [
         label
         for key, idx, label, skip in checks
@@ -1418,6 +1418,8 @@ def _main(argv: list[str] | None = None) -> int:
             print(f"Error: '{target}' is not a valid file or directory.", file=sys.stderr)
             return 1
         targets.append(target)
+
+    _check_dependencies()
 
     if len(targets) == 1 and targets[0].is_file():
         return _render_single_file(targets[0], fields, force=args.force)
