@@ -1,5 +1,7 @@
 """Tests for mkday preset validation and destination path-containment guards."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from dit_mate import mkday
@@ -164,3 +166,55 @@ def test_main_rejects_unsafe_day_folder_format(monkeypatch, tmp_path, fmt, expec
     assert "mkday -E" in msg
     assert ("Use date separators" in msg) is expect_sep_hint
     assert list(tmp_path.iterdir()) == []
+
+
+# ---------------------------------------------------------------------------
+# Preset lookup, date/day formatting & multi-drive pre-flight
+# ---------------------------------------------------------------------------
+
+
+def test_resolve_preset_matches_key_and_aliases_case_insensitively():
+    presets = {
+        "example_preset": {"aliases": ["Example", "EX1"]},
+        "other": {"aliases": []},
+    }
+    assert mkday.resolve_preset("EXAMPLE_PRESET", presets) == "example_preset"
+    assert mkday.resolve_preset("  ex1 ", presets) == "example_preset"
+    with pytest.raises(ValueError, match="Unknown preset"):
+        mkday.resolve_preset("missing", presets)
+
+
+def test_expand_date_tokens_and_build_day_folder_name(monkeypatch):
+    fixed = datetime(2026, 5, 4, 9, 30, tzinfo=UTC)
+
+    class _FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed
+
+    monkeypatch.setattr(mkday, "datetime", _FixedDatetime)
+
+    assert mkday._expand_date_tokens("{YYYYMMDD}_{YY-M-D}_{unknown}", fixed) == "20260504_26-5-4_{unknown}"
+
+    cfg = {"day_folder_format": "{YYYYMMDD}_DAY{day}", "day_padding": 2}
+    assert mkday.build_day_folder_name(cfg, 3) == "20260504_DAY03"
+    assert mkday.build_day_folder_name(cfg, 0) == "20260504_DAY00"
+    assert mkday.build_day_folder_name({"day_folder_format": "{YYYY-MM-DD}_PREP{day}", "day_padding": 0}, -1) == (
+        "2026-05-04_PREP-1"
+    )
+    assert mkday.build_day_folder_name({"day_folder_format": "{YYYYMMDD}", "day_padding": 2}, None) == "20260504"
+
+
+def test_create_day_folders_aborts_all_drives_if_any_destination_already_exists(tmp_path):
+    drive1 = tmp_path / "drive1"
+    drive2 = tmp_path / "drive2"
+    drive1.mkdir()
+    (drive2 / "PROD" / "20260504_DAY01").mkdir(parents=True)
+
+    cfg = {"prefix_path": "PROD"}
+    with pytest.raises(SystemExit) as excinfo:
+        mkday._create_day_folders([drive1, drive2], cfg, "prod", "20260504_DAY01", ["AUDIO", "CAMERA"])
+
+    assert "already exists" in str(excinfo.value)
+    # Drive 1 must remain completely untouched (no partial run).
+    assert list(drive1.iterdir()) == []
