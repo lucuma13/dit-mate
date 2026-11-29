@@ -10,7 +10,7 @@
 
 `dit-mate` is a toolkit for Digital Imaging Technicians and Media Managers, fully cross-platform. It contains the following tools:
 
-* `basicmeta` lists the essential metadata that needs to be consistent across all cameras in a given shooting day: frame rate, resolution and recorded date. It integrates [Media-Info](https://github.com/mediaarea/mediainfo), [ExifTool](https://github.com/exiftool/exiftool), [ARRI Reference Tool](https://www.arri.com/en/learn-help/learn-help-camera-system/tools/arri-reference-tool) and [REDCINE-X PRO](https://docs.red.com/955-0004_v50/REDCINE-XProOperationGuide/Content/1_RCXP_Intro/1_Intro_Intro.htm) to support all professional camera acquisition formats (MXF, MOV, MP4, R3D, and BWF WAV audio), as well as some extra video containers (MKV, AVI, M4V, MTS, FLV, WebM).
+* `basicmeta` lists the essential metadata that needs to be consistent across all cameras in a given shooting day: frame rate, resolution and recorded date. It integrates [Media-Info](https://github.com/mediaarea/mediainfo), [ExifTool](https://github.com/exiftool/exiftool) and [REDCINE-X PRO](https://docs.red.com/955-0004_v50/REDCINE-XProOperationGuide/Content/1_RCXP_Intro/1_Intro_Intro.htm) to support all professional camera acquisition formats (MXF, MOV, MP4, R3D, and BWF WAV audio), as well as some extra video containers (MKV, AVI, M4V, MTS, FLV, WebM).
 
 * `mkday` creates a user-defined folder structure in the volumes provided, a time-saver at the beginning of each shooting day.
 
@@ -20,7 +20,7 @@
 
 ### 🚀 Installation
 
-1. Install prerequisites ([Media-Info](https://mediaarea.net/en/MediaInfo/Download), [ExifTool](https://exiftool.org/install.html), [FFmpeg](https://www.ffmpeg.org/download.html)), optional prerequisites ([ARRI Reference Tool](https://www.arri.com/en/learn-help/learn-help-camera-system/tools/arri-reference-tool), [REDCINE-X PRO](https://docs.red.com/955-0004_v50/REDCINE-XProOperationGuide/Content/2_Download_Install/Download.htm)), and also [uv](https://docs.astral.sh/uv/getting-started/installation/) from the official installers, or:
+1. Install prerequisites ([Media-Info](https://mediaarea.net/en/MediaInfo/Download), [ExifTool](https://exiftool.org/install.html), [FFmpeg](https://www.ffmpeg.org/download.html)), optional prerequisite ([REDCINE-X PRO](https://docs.red.com/955-0004_v50/REDCINE-XProOperationGuide/Content/2_Download_Install/Download.htm)), and also [uv](https://docs.astral.sh/uv/getting-started/installation/) from the official installers, or:
 
 * macOS: `brew install media-info exiftool ffmpeg redcine-x-pro uv`
 * Windows: `winget install MediaArea.MediaInfo OliverBetz.ExifTool Gyan.FFmpeg astral-sh.uv`

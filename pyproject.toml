@@ -8,29 +8,25 @@ version = "0.1.0"
 description = "A suite of utilities for Digital Imaging Technicians and post-production workflows."
 readme = "README.md"
 keywords = [
-  "backup-verification",
   "bwf",
   "camera",
-  "checksum",
-  "compare",
-  "diff",
   "digital-imaging-technician",
-  "directory-diff",
   "dit",
   "exiftool",
-  "hash",
+  "ffmpeg",
+  "fps",
+  "master-rushes-log",
   "media-management",
   "mediainfo",
   "metadata",
   "post-production",
   "prores",
   "r3d",
-  "rushes-log",
-  "verification",
+  "resolution",
+  "rushes",
   "video",
   "wav",
   "xavc",
-  "xxhash"
 ]
 license = { text = "MIT" }
 authors = [
@@ -53,11 +49,9 @@ classifiers = [
   "Topic :: Utilities",
 ]
 dependencies = [
-  "humanize>=4.16",
   "packaging>=26.2",
   "platformdirs>=4.10",
   "pyperclip>=1.11",
-  "xxhash>=3.8.1",
 ]
 urls.Homepage = "https://github.com/lucuma13/dit-mate"
 scripts.basicmeta = "dit_mate.basicmeta:main"
